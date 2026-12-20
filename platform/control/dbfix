@@ -1,0 +1,4 @@
+from pathlib import Path
+p=Path('runtime.py')
+s=p.read_text().replace('POSTGRES_DB=expenses','POSTGRES_DB=postgres').replace("'PGUSER=postgres'","'PGUSER=expense_app'").replace("if own(s,'db'):return","if own(s,'db'):return initdb(s)").replace("if (d/'socket/.s.PGSQL.5432').exists():return","if (d/'socket/.s.PGSQL.5432').exists():return initdb(s)")
+p.write_text(s)

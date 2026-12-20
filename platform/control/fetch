@@ -1,0 +1,6 @@
+set -eu
+for image in node:24-bookworm-slim python:3.12-slim-bookworm postgres:17-bookworm; do
+ python3 -c 'from guard import admit;admit(4096,8192)'
+ docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
+ docker image inspect "$image" --format '{{index .RepoDigests 0}}' >>../../control-state/images
+done

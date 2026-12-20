@@ -1,0 +1,13 @@
+#!/bin/bash
+set -eu
+umask 077
+root=$(realpath ..)
+w=$root/web/invoice
+d=$XDG_RUNTIME_DIR/um870-code
+mkdir -p "$d/link"
+for f in "$d/link/ui" "$d/socket"; do if [ -S "$f" ]; then unlink "$f"; fi; done
+python3 web3/relay.py local "$d/socket" &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+sleep .4
+bwrap --die-with-parent --new-session --unshare-all --clearenv --setenv PATH /usr/bin:/bin --setenv HOME /agent --setenv USER agent --setenv LANG C.UTF-8 --setenv GIT_OPTIONAL_LOCKS 0 --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp --tmpfs /agent --ro-bind /etc/passwd /etc/passwd --ro-bind /etc/group /etc/group --ro-bind "$HOME/.local/bin/opencode" /oc --ro-bind "$PWD/control/platform_mcp.py" /workspace.py --ro-bind "$PWD/web3/server.py" /inner.py --ro-bind "$d/socket" /relay --ro-bind "$PWD/web3/profile.json" /agent/.config/opencode/opencode.json --bind "$w" /task --ro-bind "$w/.git" /task/.git --bind "$root/web/data" /agent/.local --bind "$d/link" /link --chdir /task python3 /inner.py <"$root/web/password"

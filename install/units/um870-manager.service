@@ -1,0 +1,14 @@
+[Unit]
+Description=UM870 operator portal and private preview gateway
+Requires=um870-manager.socket
+After=um870-manager.socket
+[Service]
+WorkingDirectory=%h/ai-coding/platform/control
+ExecStart=/usr/bin/python3 -B manager.py
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+Restart=on-failure
+RestartSec=4
+[Install]
+WantedBy=default.target

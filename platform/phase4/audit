@@ -1,0 +1,24 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+for t in demo isolation-check; do
+ phase4/task verify "$t"
+done
+base=621e4974ca25ce531773def586ba3ed8e736b3fc
+for r in sample local-sample; do
+ repo=../managed/repos/$r
+ test "$(git -C "$repo" rev-parse HEAD)" = "$base"
+ test -z "$(git -C "$repo" status --porcelain)"
+ git -C "$repo" worktree list
+ git -C "$repo" for-each-ref --format='%(refname) %(objectname)' refs/heads
+done
+for t in demo isolation-check; do
+ w=../managed/tasks/$t/tree
+ test "$(git -C "$w" rev-parse HEAD)" = "$base"
+ git -C "$w" diff --cached --exit-code
+ git -C "$w" diff --check
+done
+test -z "$(git -C ../managed/tasks/isolation-check/tree status --porcelain)"
+phase4/task unittest demo
+phase4/task list
+echo 'PASS unchanged primary checkouts, original HEADs, empty staged diffs, untouched second task'

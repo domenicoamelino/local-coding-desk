@@ -1,0 +1,4 @@
+PASS missing login, wrong identity, unverified peer refused before serving
+PASS trial and original fingerprints, services and cleanup
+PASS generated example lock matches fixture 141
+[('Resolve a private Next.js lock and install', 19.83), ('Build and preview Next.js', 7.98), ('Check Next.js production build', 5.88)]

@@ -1,0 +1,13 @@
+from ops import *
+import fcntl
+with open(STATE/'build.lock','a') as lock:
+ fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ s=name(sys.argv[1]);op=sys.argv[2]
+ if s!=active() or op not in ('python','node'):raise SystemExit('Invalid or inactive test')
+ audit(s,op,'agent request')
+ try:
+  print(operation(op,s,{}))
+ except Exception as e:
+  audit(s,op,'failed')
+  print(str(e)[:5000]);raise SystemExit(1)
+ audit(s,op,'passed')

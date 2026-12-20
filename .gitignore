@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.env*
+*.token
+*.key
+control-state/
+web/
+managed/
+*.log
+*.db
+*.sqlite*
+*.zip
+.DS_Store

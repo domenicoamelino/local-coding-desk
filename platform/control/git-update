@@ -1,0 +1,13 @@
+from pathlib import Path
+p=Path('gitgate.py')
+s=p.read_text().replace(' if index:env',""" if args[0]=='push':
+  target=args[2]
+  if not re.fullmatch('https://github[.]com/[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+',target):raise ValueError('No approved destination')
+  token=STATE/'git'/target.split('/')[-2]/(target.split('/')[-1].removesuffix('.git')+'.token')
+  if not token.is_file() or token.resolve()!=token or token.stat().st_mode & 0o077:raise ValueError('Repository-specific GitHub credential is not installed with mode 0600')
+  env.update(GIT_ASKPASS=str(PLAT/'control/git-password'),APPROVED_GITHUB_FILE=str(token))
+ if index:env""")
+s=s.replace("if not h:raise ValueError('No commit to push')","""if not h or h==json.loads((TASKS/s/'info').read_text()).get('original',json.loads((TASKS/s/'info').read_text())['head']):raise ValueError('No new task commit to push')""")
+s=s.replace("  return result","""  refresh_view(s)
+  return result""")
+p.write_text(s)

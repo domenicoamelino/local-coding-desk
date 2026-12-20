@@ -1,0 +1,17 @@
+from pathlib import Path
+import json
+p=Path('../phase4/launch')
+s=p.read_text().replace('web3/relay.py local "$d/socket"','web3/relay.py local "$d/socket" "$s"').replace(' --ro-bind "$d/socket" /relay',' --ro-bind "$PWD/control/project-test" /usr/local/bin/project-test --ro-bind "$d/socket" /relay').replace('PATH /usr/bin:/bin','PATH /usr/local/bin:/usr/bin:/bin')
+s=s.replace('--ro-bind "$PWD/control/project-test" /usr/local/bin/project-test','--ro-bind "$PWD/control/project-test" /project-test').replace('PATH /usr/local/bin:/usr/bin:/bin','PATH /usr/bin:/bin')
+p.write_text(s)
+p=Path('../web3/profile.json')
+d=json.loads(p.read_text())
+for lang in ['node','python']:
+ d['permissions'].append(dict(action='shell',resource='/project-test '+lang,effect='allow'))
+p.write_text(json.dumps(d,indent=2))
+p=Path('../web3/relay.py')
+s=p.read_text().replace('  size=int',"""  if len(sys.argv)==4 and self.path in ('/internal/test/python','/internal/test/node'):
+   r=subprocess.run(['/usr/bin/python3','-B','control/check-run',sys.argv[3],self.path.split('/')[-1]],capture_output=True,timeout=210)
+   self.send_response(200 if not r.returncode else 422);self.end_headers();self.wfile.write(r.stdout[:5500]);return
+  size=int""")
+p.write_text(s)

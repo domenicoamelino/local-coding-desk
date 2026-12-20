@@ -1,0 +1,9 @@
+cd "$(dirname "$0")"
+python3 - "$1" <<'PY'
+import json,sys
+for l in open('../benchmarks/'+sys.argv[1]):
+ try:e=json.loads(l)
+ except:continue
+ p=e.get('part',{});s=p.get('state',{})
+ if e['type'] not in ['step_start','step_finish','reasoning']:print(e['type'],p.get('tool',''),s.get('status',''),str(s.get('input',''))[:100],str(s.get('error',p.get('text',e.get('error',''))))[:180])
+PY

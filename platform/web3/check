@@ -1,0 +1,2 @@
+#!/bin/bash
+printf 'user = "opencode:%s"\n' "$(cat ../web/password)" | curl -sS -K - "http://127.0.0.1:4096$1" "${@:2}"

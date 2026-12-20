@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eu
+s=pilot
+if [ -f ../managed/active ]; then read -r s < ../managed/active; fi
+if [ "$s" = pilot ]; then exec bash phase4/pilot; fi
+exec bash phase4/launch "$s"

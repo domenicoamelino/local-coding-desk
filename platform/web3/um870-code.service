@@ -1,0 +1,12 @@
+[Unit]
+Description=UM870 isolated OpenCode web
+[Service]
+WorkingDirectory=%h/ai-coding/platform
+RuntimeDirectory=um870-code
+RuntimeDirectoryMode=0700
+ExecStart=/bin/bash web3/start
+Restart=on-failure
+RestartSec=5
+UMask=0077
+[Install]
+WantedBy=default.target

@@ -1,0 +1,96 @@
+#!/usr/bin/python3 -I
+from pathlib import Path
+import argparse,fcntl,os,subprocess as sp,re,sys,json,urllib.parse as url
+os.umask(0o077)
+P=Path(__file__).resolve().parents[1]
+M=P.parent/'managed'
+R=M/'repos'
+T=M/'tasks'
+active=M/'active'
+lock=open(M/'lock','a')
+fcntl.flock(lock,fcntl.LOCK_EX)
+env=dict(PATH='/usr/bin:/bin',HOME='/nonexistent',GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL='/dev/null',GIT_TERMINAL_PROMPT='0',GIT_OPTIONAL_LOCKS='0',LC_ALL='C.UTF-8')
+def git(cwd,*args):
+ return sp.check_output(['git','-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false','-c','http.followRedirects=false','-c','protocol.allow=never','-c','protocol.https.allow=always','-c','protocol.file.allow=always',*args],cwd=cwd,env=env,text=True).strip()
+def name(s):
+ if not re.fullmatch('[a-z0-9][a-z0-9_-]{0,47}',s):raise SystemExit('Use lowercase letters, digits, _ or -')
+ return s
+def fail(s):raise SystemExit(s)
+def current():return active.read_text().strip() if active.exists() else 'pilot'
+def select(s):
+ tmp=M/'next'
+ tmp.write_text(s+'\n')
+ tmp.replace(active)
+def checked(s):
+ d=T/name(s)
+ if not (d/'info').is_file():fail('Unknown task')
+ info=json.loads((d/'info').read_text())
+ w=d/'tree'
+ if w.is_symlink() or not (w/'.git').is_file() or (w/'.git').is_symlink():fail('Invalid Git pointer')
+ if git(w,'branch','--show-current')!='agent/'+s or git(w,'rev-parse','HEAD')!=info['head']:fail('Ref changed. Prepare a new task after human commits.')
+ return d,w
+def switch(s):
+ old=current()
+ if s!='pilot':checked(s)
+ def api(path):return json.loads(sp.check_output(['bash','web3/check',path],cwd=P))
+ if api('/api/session/active')['data']:fail('Session active. Finish or interrupt it before switching.')
+ def restart():
+  import time
+  sp.run(['systemctl','--user','restart','um870-code.service'],check=True)
+  for _ in range(25):
+   time.sleep(1)
+   try:
+    if api('/api/location')['project']['canonical']=='/task' and api('/api/model')['data']:return
+   except Exception:pass
+  fail('OpenCode not ready')
+ select(s)
+ try:restart()
+ except BaseException:
+  select(old);restart();raise
+ print('Active:',s,'Reload the browser and open /task.')
+a=argparse.ArgumentParser()
+cmd=a.add_subparsers(dest='op',required=True)
+cmd.add_parser('list')
+c=cmd.add_parser('clone');c.add_argument('repo',type=name);c.add_argument('source')
+c=cmd.add_parser('new');c.add_argument('repo',type=name);c.add_argument('task',type=name)
+for op in ['open','review','verify','unittest']:
+ c=cmd.add_parser(op);c.add_argument('task',type=name)
+x=a.parse_args()
+if x.op=='list':
+ print('Active:',current())
+ for r in sorted(R.iterdir()):
+  if (r/'.git').is_dir():print('Repository',r.name)
+ for d in sorted(T.iterdir()):
+  if (d/'info').is_file():print('Task',d.name,json.loads((d/'info').read_text())['repo'])
+elif x.op=='clone':
+ r=R/x.repo
+ if r.exists():fail('Name in use')
+ src=x.source
+ if src.startswith('/'):
+  p=Path(src).resolve(strict=True)
+  if not (p/'.git').exists() or not os.access(p,os.R_OK|os.X_OK):fail('Select a readable checkout root')
+  src=str(p)
+ elif not re.fullmatch(r'https://[A-Za-z0-9.-]+/[A-Za-z0-9_./-]+',src) or '..' in src:fail('Use an absolute checkout path or credential-free HTTPS URL')
+ git(R,'clone','--no-local','--no-recurse-submodules','--',src,r)
+ git(r,'remote','set-url','--push','origin','disabled://human-review-only')
+ print(r,git(r,'rev-parse','HEAD'))
+elif x.op=='new':
+ r=R/x.repo;s=x.task;d=T/s;w=d/'tree'
+ if s=='pilot' or not (r/'.git').is_dir() or d.exists():fail('Unknown repository, reserved or duplicate task')
+ head=git(r,'rev-parse','HEAD')
+ d.mkdir()
+ git(r,'worktree','add','-b','agent/'+s,w,head)
+ (d/'state').mkdir()
+ git(d,'clone','--no-local','--no-checkout','--single-branch','--branch','agent/'+s,r,d/'view')
+ v=d/'view'
+ git(v,'remote','remove','origin')
+ git(v,'read-tree','HEAD')
+ (d/'pointer').write_text('gitdir: /meta\n')
+ (d/'info').write_text(json.dumps(dict(repo=x.repo,head=head)))
+ print(w,head)
+elif x.op=='open':switch(x.task)
+else:
+ d,w=checked(x.task)
+ if x.op=='review':
+  print(w);print(git(w,'status','--short'));print(git(w,'diff','--no-ext-diff','--no-textconv','HEAD'))
+ else:sp.run(['bash','phase4/launch',x.task,'probe' if x.op=='verify' else 'unittest'],cwd=P,check=True)
