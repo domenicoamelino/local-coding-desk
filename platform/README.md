@@ -1,4 +1,15 @@
-# UM870 local coding pilot
+# Runtime source map
+
+Start at the [repository guide](../README.md). The launchers depend on this directory structure.
+
+- control/ contains the manager, role settings, approval gates, testing, recovery and dashboard. Follow manager.py to conversation.py and team.py. See [the role map](../docs/team.html).
+- phase4/task manages repositories and worktrees. phase4/launch starts the isolated editor.
+- web3/ contains the OpenCode configuration, internal HTTP bridge and host relay.
+- Top-level experiments, historical notes, patch scripts and old unit files are reference material. Use only ../install/setup.py and ../install/units for a dedicated deployment. Never batch-execute the scripts here.
+
+## Historical pilot notes (archived, do not use for setup)
+
+### UM870 local coding pilot
 
 Run as operator in ~/ai-coding/platform. This pilot targets only the disposable invoice worktree. No daemon or remote endpoint is installed.
 

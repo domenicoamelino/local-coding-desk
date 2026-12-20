@@ -8,10 +8,7 @@ import reliability as rel,feature_range as feature
 import acceptance as ac,architect as arch
 import portal as p, re,json,time,threading,subprocess as sp,urllib.request as http,os,secrets,traceback
 from pathlib import Path
-G='gemma4:26b'
-Q='qwen3.5:9b-q8_0'
-roles=['Architect','Environment Manager','Developer','Tester','Reviewer']
-profiles={'mixed':[G,Q,G,Q,G],'gemma':[G]*5,'adaptive':[Q,Q,G,Q,G]}
+from routing import G, Q, ROLES as roles, PROFILES as profiles
 root=p.STATE/'flows'
 root.mkdir(mode=0o700,exist_ok=True)
 lock=threading.Lock()

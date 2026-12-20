@@ -3,6 +3,7 @@ from pathlib import Path
 import os,sys,shutil,subprocess,secrets,argparse,ast,json
 src=Path(__file__).resolve().parents[1]
 def check():
+ subprocess.run([sys.executable,'-B',str(src/'tools/check_team.py')],check=True)
  for f in (src/'platform').rglob('*.py'):
   ast.parse(f.read_bytes(),str(f))
  assert len((src/'install/images').read_text().splitlines())==3

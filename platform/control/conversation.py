@@ -91,6 +91,7 @@ def propose(scope,p,origin='OpenCode'):
    gate='Independent expense v2 checks '+profile[:16]+' - v1 plus four first_day and last_day cases. '+('Check API dates against PostgreSQL.' if data['suite']=='python' else 'Check rangeMessage and form wiring. Browser review follows separately.')
    detail=gate+detail[detail.index('\nAllow isolated'):]
   constraints=architect.contract(data['prompt'],spec,[] if spec else signatures(data['prompt'],data['suite']))
+  detail+='\nBase roles: '+', '.join(k+' = '+v for k,v in cfg['roles'].items())
   if cfg.get('repair_model')!=cfg['model']:detail+='\nOne replan may use '+cfg['repair_model']+' with the same independent review and scope.'
   detail+='\nArchitect '+cfg['model']+' · independent validator '+cfg['validator']+' · read-only repository symbols and framework checks. One replan maximum. No development without validation.'
   if full and constraints['files']:raise ValueError('Use one scope. Full stack uses the whole starter with a validated plan.')

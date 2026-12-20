@@ -28,3 +28,4 @@ assert 'mdx' in nx.REGISTRY['next-content']['files']
 print('PASS staged Next.js profile and bundled lock')
 """
  subprocess.run([sys.executable,'-B','-c',code,str(src/'examples/next-profile-trial')],cwd=root/'platform/control',check=True)
+ subprocess.run([sys.executable,'-B','-c','import routing; print(routing.route("mixed")["roles"])'],cwd=root/'platform/control',check=True)

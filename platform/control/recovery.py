@@ -62,6 +62,7 @@ def perform(r):
   if r['op']=='pause':
    d['pause']=True;write(k,d)
    return 'Pause requested at the next stage boundary.'
+  if j['architecture']!=team.arch.route(j['profile']):raise ValueError('Team settings changed. New proposal required.')
   if a['stamp']!=pm.sha(d):raise ValueError('Stale checkpoint')
   p.admit(4096,1024)
   if not team.lock.acquire(False):raise ValueError('Team busy')

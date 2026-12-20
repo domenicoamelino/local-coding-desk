@@ -1,0 +1,12 @@
+{
+  "mixed": {
+    "Environment Manager": "qwen3.5:9b-q8_0",
+    "Tester": "qwen3.5:9b-q8_0",
+    "Reviewer": "gemma4:26b"
+  },
+  "adaptive": {
+    "Environment Manager": "qwen3.5:9b-q8_0",
+    "Tester": "qwen3.5:9b-q8_0",
+    "Reviewer": "gemma4:26b"
+  }
+}

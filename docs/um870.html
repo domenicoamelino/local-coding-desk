@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The UM870 Slim deployment · Local Coding Desk</title><link rel="stylesheet" href="tutorial.css"></head>
+<body><nav aria-label="Guides"><a href="index.html">Local Coding Desk</a><a href="start.html">Start here</a><a href="team.html">Agent workshop</a><a href="um870.html">UM870 case study</a></nav>
+<main><header><small>LOCAL CODING DESK / FIELD GUIDE</small><h1>The UM870 Slim deployment</h1><p>One practical implementation of Local Coding Desk shares a machine with SMARTINI’s. Use this as a design reference when choosing a host.</p></header>
+<h2>What runs where</h2>
+<p>The <a href="https://github.com/domenicoamelino/smaartini-s">separate SMARTINI’s repository</a> owns meeting processing, resource monitoring and the optional Open WebUI client. Local Coding Desk owns the proposal bridge, approvals, worktrees, model routing, OpenCode, Agent Traffic and previews. Each can evolve independently if the signed proposal protocol stays compatible.</p>
+<pre>SMARTINI’s / Open WebUI                 OpenCode
+  openwebui_coding_pipe.py              workspace MCP
+            ↓ signed proposal                 ↓ relay
+  smart_bridge.py ────────────→ conversation.py
+                                     ↓ owner
+                               team.py + guard
+                                     ↓
+                       Local models / worktree / Docker</pre>
+<h2>Why this host is different</h2>
+<ul><li>The shared guard imports SMARTINI’s operating policy and resource monitor. It checks meeting-worker health, ingestion, protected services, private routes, containers, free memory, storage and load. A busy meeting system should cause a refusal. Removing these checks to unblock coding could interrupt another workload.</li>
+<li>The host uses a managed model gateway on 11435. A fresh dedicated installation directs host calls to Ollama on 11434. In both layouts OpenCode sees its own loopback on 11435 inside bubblewrap. Changing the editor URL to the host port would break the relay.</li>
+<li>Sequential execution confines writes and limits competing model allocations. Planning uses a stronger model to preserve interfaces. The smaller model handles routine environment analysis and testing. A separate validator and executable cases address observed failures such as a renamed function passing its own tests.</li>
+<li>OpenCode, Agent Traffic and preview use private HTTPS ports 8444, 8445 and 8446. The manager checks the owner identity and local forwarding peer. The editor uses a separate password. The preview has its own lifecycle.</li></ul>
+<h2>Reproduce the behavior on a different host</h2>
+<ol><li>Start with the <a href="start.html">dedicated Linux tutorial</a>. Confirm the team works from OpenCode without a meeting stack. The original service names retain the um870 prefix for compatibility.</li>
+<li>Only if you need chat, follow <a href="https://github.com/domenicoamelino/smaartini-s/blob/main/docs/CODING.md">the SMARTINI’s adapter guide</a> after publication or use section 05 in the <a href="index.html">local handbook</a>. Keep the owner ID in a private function copy and mount the signing key separately. Verify denial for a second identity.</li>
+<li>To share with meeting workloads, port the guard to the actual service names, policy modules and health signals. Test maintenance, low memory and active ingestion with fixtures before enabling work. Never overlay the dedicated policy on a shared installation.</li>
+<li>Compare a known prompt across hosts. Record model tags, accepted plan, diff, tests, owner questions and the final verdict. Verify an unauthorized request fails and an existing project remains untouched.</li></ol>
+<aside>The repository captures source and setup logic. It omits the live Open WebUI database, personalized functions, identity, secrets, model weights, project worktrees, history, approvals, memory and system provisioning. Plan a separate private backup for state. Fresh installation creates new credentials. No full second-host reproduction has been certified.</aside>
+<footer><a href="index.html">Operator handbook</a> · <a href="https://github.com/domenicoamelino/local-coding-desk">Source on GitHub</a></footer></main></body></html>

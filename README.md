@@ -1,27 +1,44 @@
-# Local coding desk • Version 1 candidate • Milestone A.1
+# Local Coding Desk
 
-The Next.js content profile supports single-package Next.js 14 projects on Node 24, including projects that render Markdown or MDX. It keeps npm installation, offline checks and preview authorization separate. The browser preview uses the existing private gateway. No new public listener or database is needed.
+Build a self-hosted coding team around OpenCode and local Ollama models. An owner approves a scoped request, five roles work on an isolated Git worktree, and a dashboard records the handoffs, questions and evidence. Committing and pushing are separate owner decisions.
 
-## Try the content profile
+**Start here** · [Run the offline example](#try-the-handoffs) · [Install on a dedicated Linux host](deployments/dedicated-linux/) · [UM870 case study](deployments/um870/)
 
-1. Follow the [operating guide](docs/index.html#next) and select the intended workspace.
-2. In SMARTINI’s Coding send `environment`. Check the package versions and lock status.
-3. Use `install next dependencies` for a matching version 3 lock. Only if the repository has no usable lock, consider `resolve next dependencies` after reviewing the manifest. The resolved lock stays in the project cache.
-4. Send `check next` or `start next preview`. Review the owner prompt for each action. Inspect the Environment source in Agent Traffic.
-5. Send `stop environment` when done. A preview is an isolated production snapshot. Rebuild it after source changes.
+## Try the handoffs
 
-The code for the profile is in platform/control/next_profile.py and next_probe.js. The stages are logged separately from agent tasks. Use examples/next-profile-trial as a standalone project root to exercise the sample. The bundled npm lock uses the versions resolved during the isolated trial, with the example package name restored. The trial's exact branch and database are not required.
+Use Python 3.11+ and Git. No models, service account or server required for this exercise.
 
-The validation/ directory contains the environment run summaries and regression inventory. The dedicated installer was staged without starting services. The snapshot does not constitute a hosted deployment, a security certification or permission to publish a third-party project.
+```sh
+git clone https://github.com/domenicoamelino/local-coding-desk.git
+cd local-coding-desk
+python3 -B tools/check_team.py
+python3 -B tools/test_team.py
+python3 -B examples/orchestration/walkthrough.py
+python3 -B examples/orchestration/walkthrough.py --answer 'double(n)' --wrong-api
+python3 -B examples/orchestration/walkthrough.py --answer 'double(n)'
+```
 
-Start with [the installation and operating guide](docs/index.html). Open the file in a browser directly or publish the docs directory on GitHub Pages. No build step is required.
+On Windows use `py -3` in place of `python3`. The checker reads the real routing and discovers the workspace tools. The simulated exercise pauses for a signature, blocks an incorrect API, then passes. It never invokes a model or writes a project.
 
-* platform/ contains the shared-host application source, tests, historical experiments and migration scripts. Do not execute every script. Use the root installation guide instead of historical READMEs.
-* install/ contains the dedicated Linux staging utility, separate resource policy, service units and pinned image references.
-* examples/expense-validation/ contains the seven files after the Health benchmark. They are separate from the starter in platform/control/expense/.
-* docs/ contains only the static public guide. Keep runtime data and private configuration outside this repository.
+## Choose a path
 
-Run `python3 -B install/test_stage.py` from the extracted directory before installation. This test makes a disposable tree, never provisions a service and never performs a Git operation. Use a new dedicated user on an isolated Linux host. The installer refuses an existing installation. No production credentials, model weights, Git metadata, project databases or SMARTINI meeting stack are distributed.
+Open [docs/index.html](docs/index.html) locally in a browser after cloning. The static site needs no build. On GitHub, use the [rendered guide](https://domenicoamelino.github.io/local-coding-desk/) once Pages is enabled for main /docs.
 
-The shared installation was exercised on the UM870. Fresh staging passed on Linux. A complete second-host deployment and real Git publication remain unverified. Review code and third-party terms before distribution.
+| Goal | Start here |
+|---|---|
+| Understand the roles and change a model | [Team tutorial](docs/team.html) · [settings](platform/control/roles.json) · [routing](platform/control/routing.py) |
+| Attach models and run OpenCode | [Installation tutorial](docs/start.html) · [installer](install/) · [preflight](tools/check_team.py) |
+| Adapt to another host | [Deployment choices](deployments/) · [dedicated policy](install/standalone.py) · [shared host example](docs/um870.html) |
+| Trace an approved request | [MCP tools](platform/control/platform_mcp.py) → [proposal](platform/control/conversation.py) → [team runner](platform/control/team.py) → [dashboard](platform/control/traffic.py) |
+| Change execution or testing | [Worktrees](platform/phase4/) · [editor](platform/web3/) · [test runtime](platform/control/runtime.py) · [acceptance](platform/control/acceptance.py) |
+| Try a real stack | [Next.js and MDX](examples/next-profile-trial/) · [expense sample](examples/expense-validation/) · [recorded results](validation/) |
 
+## Optional SMARTINI integration
+
+The [SMARTINI repository](https://github.com/domenicoamelino/smaartini-s) hosts the Open WebUI client. Compare openwebui_coding_pipe.py there with [the client template](platform/control/smart_pipe.py) here. Use one private copy. The [signed receiver](platform/control/smart_bridge.py) stays in Local Coding Desk. See [the shared deployment](docs/um870.html).
+
+## Forking the project
+
+Keep the source checkout separate from the generated runtime. Start with a fresh Linux VM, review [the deployment boundary](deployments/README.md), edit the trusted profile and rerun the checker. The current implementation assumes systemd, bubblewrap, Docker, Tailscale and local Ollama. SMARTINI’s is optional on dedicated Linux. A different host policy or model provider requires adapter work. The original shared installation was exercised on the UM870. Dedicated staging has been tested, a second complete deployment remains unverified.
+
+Use the root installer only. Historical benchmark, migration and patch scripts under platform/ are retained for provenance and can change a running host. Never run the whole directory. Keep credentials, model weights, owner state and project data outside Git. Review third-party terms and obtain appropriate permission before distributing a fork. SHA256SUMS covers the distributed files except itself.

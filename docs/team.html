@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>How the agents work · Local Coding Desk</title><link rel="stylesheet" href="tutorial.css"></head>
+<body><nav aria-label="Guides"><a href="index.html">Local Coding Desk</a><a href="start.html">Start here</a><a href="team.html">Agent workshop</a><a href="um870.html">UM870 case study</a></nav>
+<main><header><small>LOCAL CODING DESK / FIELD GUIDE</small><h1>How the agents work</h1><p>Follow a small change from an ambiguous request to a tested result. Then change one model and compare the route without starting a service.</p></header>
+<h2>1 · Try a deliberate mistake</h2>
+<p>From the <a href="start.html">cloned repository</a>, run these commands. This teaching example imports the real routing table and uses simulated handoffs. It has no network access requirements and does not run the manager.</p>
+<pre>python3 -B examples/orchestration/walkthrough.py
+python3 -B examples/orchestration/walkthrough.py --answer 'double(n)' --wrong-api
+python3 -B examples/orchestration/walkthrough.py --answer 'double(n)'</pre>
+<p>First the team stops to ask which signature to expose. The second run proposes <code>twice(n)</code>. Its arithmetic is correct, but a caller importing <code>double</code> would fail. The third run satisfies both the name and the three examples. Compare this with the live request in <a href="start.html#first">the first-run tutorial</a>.</p>
+<h2>2 · Follow a real request</h2>
+<pre>OpenCode workspace tool   or   SMARTINI’s signed message
+                 ↓
+  Proposal → owner review → isolated project snapshot
+                 ↓
+  Architect → independent plan check → Environment Manager
+                 ↓
+  Acceptance design when supported → Developer
+                                      ↓
+  Owner ← evidence ← Reviewer ← Tester + executable checks
+                        ↓
+           bounded correction or a question</pre>
+<p>These are sequential responsibilities managed by <code>platform/control/team.py</code>. The manager passes selected evidence and stores stage records. It serializes team runs so two Developers cannot race in the active workspace. A model never confirms an owner action. The manager can stop before the first edit.</p>
+<ol>
+<li><strong>Architect.</strong> Reads the request, permitted repository evidence and project context. Produces a structured list of files, APIs, steps, tests, risks and questions. For the example expect calc.py, test_calc.py and double(n). In <code>architect.py</code>, explicit requirements and a second model check the plan. A rejected plan gets at most one replan. The accepted plan hash is checked again before use.</li>
+<li><strong>Environment Manager.</strong> Receives the plan, detected signatures, selected runner and host capacity. Identifies missing dependencies and resource risks. The guard can refuse work. An installation or database still needs a separate owner proposal. This prevents a model’s suggestion from changing the host.</li>
+<li><strong>Tester, before editing.</strong> With a supported <code>Accept:</code> contract, <code>acceptance.py</code> prepares independent cases before the implementation exists. This reduces the risk of a Developer writing tests that merely repeat its own mistake. Without a supported contract, inspect the manual-review warning.</li>
+<li><strong>Developer.</strong> Receives the verified plan and scoped instructions. The standard path opens a team-created OpenCode session in <code>/task</code>. Eligible assignments use the coordinator and deterministic patch engine. A changed target or ambiguous match must stop the edit. The original checkout stays outside the writable task.</li>
+<li><strong>Tester, after editing.</strong> The manager executes the selected suite and inspects discovery, outputs and applicable independent cases. A model assesses gaps. Zero discovered unittest cases cannot be a successful run. Compare the public API and old tests, even when the new tests pass.</li>
+<li><strong>Reviewer.</strong> Evaluates the request against the diff, test evidence and remaining risks. A failure can trigger a bounded correction. The ordinary loop permits two development attempts in total. A blocked or unclear request may return to the owner sooner. Review is separate from Git authorization.</li></ol>
+<p>Follow the same workflow ID in Agent Traffic. The Questions inbox retains answers. <code>questions.py</code> and <code>resolution.py</code> connect clarifications to follow-ups. Project memory provides context, never consent. See <a href="index.html">the operator handbook</a> for pausing, resuming and reviewing Git actions.</p>
+<h2>3 · Change the Tester in your fork</h2>
+<p>Run <code>python3 -B tools/check_team.py</code>. Save the printed mixed route. In <code>platform/control/roles.json</code> edit only the mixed object. Keep the adjacent adaptive object. This example replaces the smaller Tester with Gemma.</p>
+<pre>"mixed": {
+  "Environment Manager": "qwen3.5:9b-q8_0",
+  "Tester": "gemma4:26b",
+  "Reviewer": "gemma4:26b"
+}</pre>
+<p>Run the checker again. Only the mixed Tester should change. Run the simulation again and inspect both Tester appearances in the real workflow, including acceptance design when present. A larger model costs more memory and can share biases with a Gemma Developer. Test the wrong-name case as well as a success before adopting it. Undo just the edited value to restore the baseline.</p>
+<p>The trusted configuration accepts only the two measured tags for these three text roles. Unknown roles, missing fields and unsupported tags fail validation. Settings are loaded at process startup. Edit a clean source fork before staging. A clone edit never changes a running copy. For an existing dedicated installation, drain jobs, back up its configuration privately, validate the same release in staging and have the operator roll out the reviewed files together. Do not copy pending approvals. Changed routing requires a fresh proposal.</p>
+<h2>4 · Know which settings belong together</h2>
+<ul><li><strong>mixed</strong> starts planning on Qwen3.5 35B, checks with Gemma 4 26B and can replan with Qwen3-Coder 30B. <strong>adaptive</strong> adds bounded text escalation in <code>escalation.py</code>. <strong>gemma</strong> uses Gemma for planning with a separate Qwen3-Coder validator. Its editor still follows the OpenCode default.</li>
+<li><strong>Architect.</strong> For a different primary, review <code>routing.py</code>, the independent validator, repair route and RAM map in <code>architect.py</code>. Keep planner and validator distinct. Check <code>diagnosis.py</code> for specialist routing. Prompt and schema changes belong in <code>architect.py</code>.</li>
+<li><strong>Developer.</strong> The normal editor default is <code>model</code> in <code>platform/web3/profile.json</code>. A supported alternate is <code>local/qwen3.5:9b-q8_0</code>. The separate small_model is for auxiliary requests. Keep the MCP server and permission rules unchanged. Specialist patches can use other models. The displayed route describes base assignments.</li>
+<li><strong>New model family.</strong> Pulling weights alone does not add a route. Review context size, RAM, tool-call compatibility, allowed provider IDs, <code>web3/prepare.py</code>, <code>web3/relay.py</code>, <code>control/gate</code> and the checker together. Re-test refusal, resource exhaustion, invalid plans and edits before enabling it.</li></ul>
+<p><a href="um870.html">Why these tradeoffs were made on the UM870 →</a></p>
+<footer><a href="index.html">Operator handbook</a> · <a href="https://github.com/domenicoamelino/local-coding-desk">Source on GitHub</a></footer></main></body></html>
