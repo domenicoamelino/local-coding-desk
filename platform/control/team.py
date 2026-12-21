@@ -1,3 +1,4 @@
+import completion_policy as completion
 import engine,coordinator as dc,diagnosis as dx
 """Owner-confirmed sequential runs. Only the OpenCode developer gets workspace edit tools."""
 import resolution as res
@@ -406,9 +407,10 @@ def work(j,request,digest,context='',resume=None):
     if not issues and ok and p.fingerprint(s)==digest:n['checked_revision']=digest
     independent='Full stack · '+' | '.join(notes+issues)
    log=independent+'\n'+log
-   report=informed(n['model'],n['name'],'Assess edge cases, missing coverage and failures in 90 words. If a business decision is missing start with NEEDS_INPUT: and one concrete question. Test gate '+str(ok)+'\n'+request+'\n'+log+'\n'+code)
+   report=informed(n['model'],n['name'],completion.TESTER+str(ok)+'\n'+request+'\n'+log+'\n'+code)
    if adaptive and not dx.marker(report) and es.contradiction(report,ok):
     report=consult('Tester contradicted the runner','First word '+('PASS' if ok else 'FAIL')+'. Explain the runner result and any missing coverage in 60 words.\n'+request+'\n'+log,lambda x:x.strip().upper().startswith('PASS' if ok else 'FAIL'))
+   j['completion']=completion.evidence(files,ok,independent,log,report)
    report,unresolved=dx.investigate(j,n,report,request,digest)
    if unresolved:
     j['pending_decision']=unresolved
@@ -445,6 +447,15 @@ def work(j,request,digest,context='',resume=None):
     verdict=consult('Invalid verdict or conflict with mandatory gate','First word PASS or FIX. Mandatory gate '+str(ok)+'. False requires FIX. Review exact requested API and tests.\n'+request+'\n'+log+'\n'+code,lambda x:es.verdict_ok(x,ok))
    if p.fingerprint(s)!=digest:raise ValueError('Changed during review')
    if dx.marker(verdict):raise q.Need(dx.marker(verdict))
+   if j.get('pending_decision'):
+    advisory=completion.resolve(j,request,ok,independent,verdict,code,target)
+    if advisory:
+     j['completion']['advisory']=advisory
+     tester=steps[-2]
+     tester.update(state='done',advisory=advisory)
+     tester.pop('deferred',None)
+     tester['output']+='\nResolved after independent checks and review. Optional — '+advisory
+     j.pop('pending_decision')
    if j.get('pending_decision'):
     finish('Decision pending. Review only. '+verdict,'review')
     raise q.Need(j['pending_decision'])
