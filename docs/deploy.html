@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Deploy and chat · Local Coding Desk</title><link rel="stylesheet" href="tutorial.css"></head>
+<body><nav aria-label="Guides"><a href="index.html">Operator guide</a><a href="start.html">Linux prerequisites</a><a href="team.html">Agent workshop</a><a href="um870.html">UM870 case study</a></nav>
+<main><header><small>LOCAL CODING DESK / DEPLOYMENT</small><h1>From a clean clone to a terminal conversation</h1>
+<p>Run the team on a dedicated Linux machine and control it from a terminal. Add SMARTINI’s later if you want browser chat.</p></header>
+<aside>Validated here: disposable staging, simulated confirmations and a read-only terminal status request. A complete clean-host deployment still needs a second Linux machine. Never run the dedicated installer on an existing shared server.</aside>
+<h2>1 · Choose the machine</h2>
+<p>Choose a fresh Linux host or VM with systemd, a non-root service account and a private home directory. Budget 64 GiB RAM for the reference model set. Use Python 3.11 or newer. Follow <a href="start.html">the prerequisite and model checklist</a> through the Ollama and Docker downloads. Install OpenCode at <code>~/.local/bin/opencode</code>. Check Git supports orphan worktrees, Docker works without sudo and the Tailscale identity is yours. Configure user-service persistence with the host administrator if jobs must survive logout.</p>
+<pre>git clone https://github.com/domenicoamelino/local-coding-desk.git
+cd local-coding-desk
+python3 -B tools/launch.py stage
+python3 -B tools/launch.py check</pre>
+<p>Stage uses a temporary directory. Check verifies tools, the system Python, source and running services. Review model tags in the <a href="team.html">agent workshop</a> before installation. Check your RAM reserve and available disk before pulling weights.</p>
+<h2>2 · Install once and start</h2>
+<pre>python3 -B tools/launch.py install YOUR-TAILSCALE-LOGIN
+python3 -B tools/launch.py start
+python3 -B tools/launch.py status
+python3 -B tools/launch.py chat</pre>
+<p>Install creates a separate runtime under <code>~/ai-coding</code>, owner credentials, a welcome worktree and user units. Start enables those units. Expect active services and “Signed bridge listening”. Chat connects to the manager directly. The manager still requires Tailscale on the host. Browser access uses the separate private routes in the <a href="start.html">Linux guide</a>.</p>
+<h2>3 · Or drive a remote host</h2>
+<p>Install Python and OpenSSH on your controller. Verify the SSH host key independently and sign in once. Set up an SSH alias called <code>desk</code> for your dedicated Linux user. On Windows PowerShell use <code>py -3</code> in place of <code>python3</code>. On macOS or Linux use the commands below from a local clone. WSL2 requires a Linux distribution with systemd and the same host prerequisites. Native Windows and macOS hosting is unverified.</p>
+<pre>python3 tools/launch.py --ssh desk clone
+python3 tools/launch.py --ssh desk stage
+python3 tools/launch.py --ssh desk check
+python3 tools/launch.py --ssh desk install YOUR-TAILSCALE-LOGIN
+python3 tools/launch.py --ssh desk start
+python3 tools/launch.py --ssh desk status
+python3 tools/launch.py --ssh desk chat</pre>
+<p>Clone fetches the published default branch into <code>~/local-coding-desk</code> on the target. It does not transfer local edits. For an unpublished fork clone your reviewed fork there manually and omit clone. Compare <code>git rev-parse HEAD</code> on both hosts. Review the remote source before running it.</p>
+<h2>4 · Run one change entirely in the terminal</h2>
+<ol><li>Type <code>status</code>. Confirm the current workspace. Say <em>Create a blank project named demo-sum.</em> Use <code>/review</code>. Read the entire owner form and type its exact phrase only if the action is correct. Enter leaves it pending. Confirm the new workspace using <code>status</code>.</li>
+<li>Ask <em>Add a standalone Python function double(n) in calc.py returning twice the integer n. Test zero, positive and negative integers in test_calc.py. Edit only those two files.</em></li>
+<li>Answer any clarification. Read the file inventory, runner, steps and snapshot. Try <code>Explain step 2</code> or <code>Show me the revised plan</code>. Submit the current version with <code>I approve the plan v1</code> after checking the number.</li>
+<li>Use <code>/review</code> again. Verify independent acceptance, paths and model profile. Approval queues work. Type <code>/watch</code> for progress. Ctrl+C stops waiting. Use <code>results</code> and <code>questions</code> to reconnect. Answer a workflow with <code>answer WORKFLOW_ID: Your decision</code> and inspect any new proposal. Some exceptional recovery decisions require the dashboard.</li>
+<li>Inspect output in OpenCode or SSH. Run <code>git -C ~/ai-coding/managed/tasks/demo-sum/tree status --short</code> and <code>git -C ~/ai-coding/managed/tasks/demo-sum/tree diff</code>. Read untracked files separately. Nothing is committed automatically.</li></ol>
+<p>For a deliberate Git operation use the exact directives in the <a href="index.html">operator guide</a>. After the first review switch away using a separate workspace proposal, confirm it with <code>/review</code> and use <code>/git-review</code> for the final form before expiry. Commit and push remain separate. Use private terminals only. Links and review details can remain in scrollback. A new process starts a fresh chat.</p>
+<h2>5 · Understand the architecture</h2>
+<pre>Terminal over SSH       Optional SMARTINI’s Coding
+        ↘                    ↙
+          Signed local bridge
+                  ↓
+   Project manager → inventory → draft and revisions
+                  ↓
+   Owner form → snapshot and permission checks
+                  ↓
+   Architect → Environment Manager → acceptance design
+                  ↓
+   OpenCode Developer → Tester → Reviewer
+                  ↓
+   Worktree evidence → dashboard and chat summaries</pre>
+<p>The terminal signs requests locally. It uses the existing loopback operator authentication, origin, CSRF token and one-time confirmation form. It cannot grant extra tools. Bridge traffic currently shares the SMARTINI source label on the dashboard even when no WebUI is installed. <a href="team.html">Change agent roles and models</a> or <a href="um870.html">study the optional shared deployment</a>.</p>
+<h2>6 · Operate and recover</h2>
+<p>If the bridge is unavailable, check <code>journalctl --user -u um870-manager -n 50</code>. An expired link requires a new request. For stale evidence, use <code>forget draft</code> and replan. Check unfinished work before retrying. Keep credentials and worktrees outside the source checkout.</p>
+<p>Before upgrades wait for idle agents, record the source revision, stop the dedicated user units and take a private backup of the runtime and unit files. Test the new clone with stage in a fresh VM. Updating the checkout alone does not update the copied runtime. Restore the matching runtime and units together for rollback. To retire, disable only these dedicated units with <code>systemctl --user disable --now</code> and the unit names printed in the Linux guide. Remove only routes you added. Keep data until restoration is verified.</p>
+</main></body></html>
