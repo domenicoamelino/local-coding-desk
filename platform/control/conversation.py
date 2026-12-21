@@ -83,6 +83,12 @@ def propose(scope,p,origin='OpenCode'):
    key,_=nx.proposal(s,'next-check')
    data['next_key']=key
    gate+=' Offline Next.js production build and Chromium checks using previously approved dependencies. No preview or install. Manual review required.'
+  if data['suite']=='node' and not (profile or full or spec or data.get('next_key')):
+   import standalone_web as web
+   site=web.proposal(task(s),data['prompt'])
+   if site:
+    data['site']=site
+    gate=web.instructions(site)+' Allow offline execution of the listed site files before and after edits in disposable Chromium. No Git, server deployment or external network. Manual review required.'
   if data['profile']=='adaptive':gate+='\nAdaptive: local text-only escalation, at most four consultations. No additional tools, edits or retries.'
   detail=gate+'\nAllow isolated edits, tests and up to one correction. No provisioning or Git approval. '+data['profile']+' / '+data['suite']+'\n'+data['prompt']
   from team import contract as signatures
@@ -101,6 +107,8 @@ def propose(scope,p,origin='OpenCode'):
   if full and data['profile']!='mixed' and full['category']:detail+=' After a repeated category edit failure, the sandbox worker may append '+full['category']+' to the single unchanged categories array in main.tsx within the validated plan. Syntax and hash checks, guarded rollback and the existing correction limit apply.'
   import coordinator
   cfg9=coordinator.contract(s,data)
+  if data.get('site') and (cfg9 or data['reliability']['exact'] or set(constraints['files'])-set(data['site']['files'])):
+   raise ValueError('Standalone browser checks require existing site files and a standard team request')
   if cfg9:
    if spec:raise ValueError('Choose coordinated assignments or single-function acceptance')
    data['coordinator']=cfg9
@@ -155,9 +163,13 @@ class Broker(socketserver.StreamRequestHandler):
   self.connection.settimeout(4)
   try:
    scope,p=json.loads(self.rfile.readline(24000))
-   if not mutate.acquire(timeout=3):raise ValueError('Busy, retry later')
-   try:reply=[200,propose(scope,p)]
-   finally:mutate.release()
+   if p.get('tool') in ('desk_chat','desk_ticket'):
+    import desk_chat
+    reply=[200,desk_chat.manager(scope,p)]
+   else:
+    if not mutate.acquire(timeout=3):raise ValueError('Busy, retry later')
+    try:reply=[200,propose(scope,p)]
+    finally:mutate.release()
   except (ValueError,KeyError,TypeError) as e:reply=[400,str(e)[:200]]
   except Exception:reply=[503,'Could not prepare request']
   self.wfile.write(json.dumps(reply).encode()+b'\n')
@@ -195,7 +207,8 @@ def perform(r):
   if api('/active'):raise ValueError('OpenCode busy')
   sid=api('',{'title':'SMARTINI - '+s})['id']
   if not re.fullmatch('ses_[a-zA-Z0-9]+',sid):raise ValueError('Unexpected session ID')
-  api('/'+sid+'/prompt',{'text':d['prompt']})
+  import desk_chat
+  api('/'+sid+'/prompt',{'text':desk_chat.handoff(s,d['prompt'])})
   return 'Submitted. Open the SMARTINI - '+s+' session in OpenCode to follow progress. '+sid
  if op in ['commit','push']:
   if not r.get('git'):raise ValueError('Owner directive missing')

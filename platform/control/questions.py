@@ -32,7 +32,9 @@ def link(j,parent,answer=''):
  old=load(parent)
  if old['project']!=j['project']:raise ValueError('Project changed')
  old.update(state='answered',followup=j['id'],answer=team.clean(answer)[:4000])
+ import workflow
  j['parent']=parent
+ j['workflow_id']=workflow.identity(old,team.root)
  team.save(old)
 def proposal(j,answer,changed=False,origin='Owner clarification'):
  import conversation as c,team,resolution as res
@@ -52,7 +54,7 @@ def proposal(j,answer,changed=False,origin='Owner clarification'):
  key=result.split(c.target)[1].split(')')[0]
  r=c.requests[key]
  r['data'].update(parent=j['id'],answer=answer)
- r['detail']='Replaces blocked request '+j['id']+'. Review the complete new scope.\n'+r['detail']
+ r['detail']='Follow-up to attempt '+j['id']+' in the same workflow. Review the complete new scope.\n'+r['detail']
  return result,key
 def render(h,body):
  import conversation as c,team,inbox

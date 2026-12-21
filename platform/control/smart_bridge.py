@@ -1,8 +1,11 @@
 import repository_plan as repo
 import re, json, hmac, threading, time, http.server
 import conversation as c
+from contextvars import ContextVar
+editor_scope=ContextVar('editor_scope',default=None)
 
-HELP = """Describe one goal in your own words, including project, desired result and tests. For a feature, review the draft, request edits and say I approve the plan for an owner link. Or use a command below.\n\n- questions\n- answer <workflow ID>: Your decision
+
+HELP = """Describe one goal in the active workspace in SMARTINI or OpenCode. Example: Add a theme picker to index.html and remember the selection across reloads. Ask "Is this task still ongoing?" or "Do you need my input?" For a feature, review the draft, request edits and say I approve the plan for an owner link. Or use a command below.\n\n- questions\n- answer <workflow ID>: Your decision
 
 - environment / install next dependencies / resolve next dependencies / check next / start next preview
 - status
@@ -10,6 +13,7 @@ HELP = """Describe one goal in your own words, including project, desired result
 - memory
 - remember convention naming: Use snake_case
 - retire naming
+- team mixed node: Edit only index.html. Improve the heading and preserve controls. (Standalone sites use offline Chromium and require visual review.)
 - team mixed node: Coordinated append. Edit only money.ts, money.test.ts. Add a formatter with tests.
 - team: Implement double(n) in calc.py and add test_calc.py\n- For independent checks, specify a single standalone function and file. Other team runs need manual review.
 - All new team plans require an independent review before edits. Optional separate lines: Plan files: a.py, test_a.py / Plan fields: order_id / Plan terms: rollback\n- team adaptive unittest: Enable bounded local escalation\n- team gemma unittest: Use Gemma for every role
@@ -62,21 +66,25 @@ def results(scope):
         if j.get('project')!=scope or j.get('id')!=f.stem:continue
         rows.append(j)
     out=['**Team results · '+scope+'**']
-    for j in sorted(rows,key=lambda x:x['start'],reverse=True)[:5]:
+    import workflow
+    for j in sorted(workflow.project(rows),key=lambda x:x['start'],reverse=True)[:5]:
         state=j['state']
         if not j.get('end') and state!='paused' and j['id']!=team.current:state='interrupted'
         base=c.base+':8445/agents/'
-        line='['+state+' · '+j['id']+']('+base+'#'+j['id']+')'
-        if j.get('end'):line+=' · '+str(round(j['end']-j['start']))+'s'
+        wid=j['workflow_id']
+        line='['+state+' · '+wid+']('+base+'#'+wid+')'
+        if j['attempt_count']>1:line+=' · Attempt '+str(j['attempt_count'])+' (current ID '+j['id']+')'
+        if j.get('end'):line+=' · '+str(round(j['end']-j['workflow_start']))+'s'
         names=[n['name']+' '+n['state'] for n in j.get('steps',[]) if n.get('name') in ('Tester','Reviewer') and n['state']!='queued']
         if names:line+=' · '+', '.join(names)
         files=sorted({r['file'] for n in j.get('steps',[]) for r in n.get('assignments',[]) if r.get('state')=='done' and re.fullmatch(r'[\w./-]+',r['file'])})
         if files:line+='\n\nWritten assignments: '+', '.join('`'+v+'`' for v in files)
         if state=='needs-input':line+=' · [Question inbox]('+base+'questions)'
-        if j.get('completion') and j.get('end'):
+        if (j.get('completion') or 'observed_files' in j or j.get('unverified_changes')) and j.get('end'):
             import completion_policy
             line+='\n\n'+completion_policy.summary(j)
-        out.append(line)
+        import decisions
+        out.append(line+decisions.chat(j))
     if len(out)==1:out.append('No team runs for this workspace. [All workflows]('+c.base+':8445/agents/)')
     return '\n\n'.join(out)
 
@@ -85,6 +93,12 @@ def respond(text,chat=None):
         import delivery
         return delivery.poll(text[6:])
     if text.strip().lower()=='results':return results(c.active())
+    if re.fullmatch(r'(?i)(?:how (?:is|are) (?:it|things) going|(?:is )?(?:this |my |the )?(?:task|request|workflow) (?:still )?(?:running|ongoing|done)|show (?:me )?(?:my |the )?(?:latest )?(?:progress|results))\??',text.strip()):
+        return results(c.active())
+    if re.fullmatch(r'(?i)(?:do you (?:have any questions|need (?:my )?input)|what (?:questions|decisions) are pending)\??',text.strip()):
+        return dispatch('questions',{})
+    if editor_scope.get() and re.fullmatch(r'(?i)(?:please )?(?:show (?:me )?(?:the )?|review (?:the )?)?(?:diff|code changes|changed files)[.?]?',text.strip()):
+        return dispatch('review',{})
     op,args=parse(text)
     if op:
         reply = dispatch(op,args)
@@ -190,6 +204,9 @@ def interpret(pm,token,scope,text,chat,draft):
                 result=('draft_plan',updated,'')
         else:
             data, seconds = pm.classify(text, pm.MODEL)
+            if data['intent']=='team' and data['missing'] in ('none','stack') and data['suite']=='none':
+                if pm.web_goal(text,c.task(scope)):
+                    data=dict(data,suite='node',missing='none')
             # A bare filename stem mentioned only as part of a source path is not a workspace.
             stem=re.escape(data['project'])
             if (data['intent']=='team' and stem and re.search(r'(?<![\w.-])'+stem+r'\.(?:py|tsx?|jsx?|mdx?|css|html)\b',text)
@@ -276,12 +293,14 @@ def dispatch(op,args,expected=None,snapshot=None):
     if not c.mutate.acquire(timeout=3):return "Busy. Try again."
     try:
         scope=c.active()
+        if editor_scope.get() and (scope!=editor_scope.get() or op=='delegate'):
+            return 'Check the active workspace and describe a feature for the team.'
         if expected is not None and scope != expected:
             return 'Active workspace changed. Please restate the request.'
         if op=='results':return results(scope)
         if snapshot and c.fingerprint(scope)!=snapshot:
             return 'Repository changed. Use forget draft and request a fresh plan. Nothing started.'
-        try:result=c.propose(scope,dict(tool=op,args=args),origin="SMARTINI")
+        try:result=c.propose(scope,dict(tool=op,args=args),origin="OpenCode" if editor_scope.get() else "SMARTINI")
         except ValueError:
             if op=='environment' and (args.get('operation','').startswith('next-') or args.get('operation') in ('packages','preview') and (c.task(scope)/'package.json').is_file()):
                 import next_profile
@@ -293,6 +312,8 @@ def dispatch(op,args,expected=None,snapshot=None):
             if not match or c.requests.get(match[1],{}).get('digest')!=snapshot:
                 if match:c.requests.pop(match[1],None)
                 return 'Snapshot mismatch. Request a fresh plan.'
+        if op=='review':
+            return 'Changes in '+scope+'\n\n    '+result.replace('\n','\n    ')
         if op=='questions':
             v=json.loads(result)
             return '[Question inbox]('+v['inbox']+') · '+scope+'\n\n'+('\n\n'.join(re.sub(r'[^\w .,?!-]',' ',x['question'])[:450]+'\n\n[Answer '+x['id']+']('+x['url']+')' for x in v['questions']) or 'No pending questions for this project.')
@@ -302,6 +323,8 @@ def dispatch(op,args,expected=None,snapshot=None):
         if op=="status" and json.loads(result).get('questions'):
             return "Workspace "+scope+" — team needs input. Review each question before replying.\n\n"+"\n\n".join(re.sub(r"[^\w .,?!-]", " ", x['question'])[:400]+"\n\n[Answer "+x['id']+"]("+c.base+":8445"+x['path']+")" for x in json.loads(result)['questions'])
         if op=="status":return "Workspace status\n\n```json\n"+json.dumps(json.loads(result),indent=2)+"\n```"
+        if result.startswith('Pending only. Show this exact link to the owner: '):
+            result=result.split('owner: ',1)[1].removesuffix(' Stop here.')
         return "Active workspace: `"+scope+"`\n\n"+result
     finally:c.mutate.release()
 

@@ -27,6 +27,6 @@
 <p class="sub end">Your answer is added to the previous task when its full text is available. You can start with “Replace task:” to provide a complete new request. No work starts until separate owner approval.</p></form>
 {% elif item.state=='needs-input' %}<section class=alert>Activate <b>{{item.project}}</b> before answering. In SMARTINI’s Coding send <b>switch to {{item.project}}</b> and review the switch. Then reopen this question.</section>
 {% elif item.state=='closed' %}<p class=box>Closed without starting another run.</p>{% endif %}
-<div class="row end"><a href="/agents/#{{item.id}}">View workflow ↗</a>{% if item.follow %}<a href="/agents/#{{item.follow}}">Follow-up workflow ↗</a>{% endif %}{% if item.parent %}<a href="/agents/answer/{{item.parent}}#detail">Previous question</a>{% endif %}</div>
+<div class="row end"><a href="/agents/#{{item.workflow}}">View workflow &#8599;</a>{% if item.parent %}<a href="/agents/answer/{{item.parent}}#detail">Previous question</a>{% endif %}</div>
 {% else %}<h2>You're all caught up</h2><p>Questions will appear here when the team needs a decision.</p>{% endif %}
 </article></div></main><script src="/agents/inbox.js"></script></html>

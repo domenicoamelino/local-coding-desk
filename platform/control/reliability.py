@@ -29,7 +29,7 @@ def wait(j,n,m,digest,save,active,fingerprint,busy,timeout=420):
   j['waiting']=dict(model=m,reason=', '.join(issues),elapsed=round(time.monotonic()-start))
   save(j);time.sleep(8)
 
-def capture(s,scope):
+def capture(s,scope,*,site=False):
  root=a.rt.task(s)
  if root.resolve()!=root:raise ValueError('Unsafe worktree')
  files={};hashes={};total=0
@@ -42,7 +42,7 @@ def capture(s,scope):
     if not stat.S_ISREG(st.st_mode) or st.st_nlink!=1 or total>200*1024**2:raise ValueError('Unsafe baseline')
     hashes[f]=hashlib.file_digest(src,'sha256').hexdigest()
     if f in scope and a.safe(f) and f.endswith(('.py','.js','.ts','.tsx','.jsx','.mjs','.cjs','.css','.md','.mdx','.html')):
-     if st.st_size>128000:raise ValueError('Scoped source too large for regression checks')
+     if st.st_size>(1048576 if site and f.endswith((".html",".css",".js",".mjs")) else 128000):raise ValueError('Scoped source too large for regression checks')
      src.seek(0);files[f]=src.read().decode()
  return dict(files=files,hashes=hashes)
 
@@ -98,7 +98,7 @@ def baseline(j,scope,request,digest):
   d=rc.read(j['id'])
   if 'original' not in d:
    if d['stage']=='editing' or d.get('files'):raise ValueError('Missing initial snapshot')
-   d['original']=capture(j['project'],scope)
+   d['original']=capture(j['project'],scope,site=True) if j.get('site') else capture(j['project'],scope)
    if rc.p.fingerprint(j['project'])!=digest:raise ValueError('Workspace changed during capture')
    d['original_hash']=pm.sha(d['original'])
    if j['reliability']['range']:

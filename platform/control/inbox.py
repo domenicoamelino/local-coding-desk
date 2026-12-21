@@ -3,13 +3,13 @@ from pathlib import Path
 import resolution as res,portal as p
 def records():
  import team
- jobs={}
- for f in team.root.glob('*.json'):
-  j=json.loads(f.read_text());jobs[j['id']]=j
+ import workflow
+ jobs={j['id']:j for j in workflow.records(team.root)}
+ roots={item['id']:chain[0]['id'] for chain in workflow.chains(jobs.values()) for item in chain}
  rows=[]
  for k,j in jobs.items():
   def row(key,text,answer,kind,state,stage,excerpt=False):
-   return dict(key=key,id=k,project=j['project'],stage=stage,state=state,kind=kind,question=text,answer=answer,excerpt=excerpt,title=j['title'],source=j['source'],date=time.strftime('%d %b · %H:%M',time.localtime(j['start'])),start=j['start'],follow=j.get('followup'),parent=j.get('parent'),cycle=j.get('cycle',False))
+   return dict(key=key,id=k,workflow=roots[k],project=j['project'],stage=stage,state=state,kind=kind,question=text,answer=answer,excerpt=excerpt,title=j['title'],source=j['source'],date=time.strftime('%d %b · %H:%M',time.localtime(j['start'])),start=j['start'],follow=j.get('followup'),parent=j.get('parent'),cycle=j.get('cycle',False))
   if j.get('question') and j.get('end'):
    child=jobs.get(j.get('followup'),{})
    if child.get('project')!=j['project']:child={}

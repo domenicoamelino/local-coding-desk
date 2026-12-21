@@ -13,7 +13,7 @@ deny(lambda:r.path('../outside'))
 h=Mock();h.path='/agents/resume/'+k;r.render(h,b'csrf=invalid');assert h.reply.call_args.args[0]==403
 with tempfile.TemporaryDirectory() as tmp,patch.object(t,'root',Path(tmp)),patch.object(r,'ROOT',Path(tmp)/'private'),patch.object(t.p,'active',return_value='demo'),patch.object(t.p,'admit',return_value={'free':50000,'reserve':1}),patch.object(t.p,'fingerprint',return_value='digest') as fp,arch_fixture.fake(),patch.object(t,'api',return_value={}),patch.object(t.pm,'view',return_value=dict(revision='v')),patch.object(t.pm,'summary',return_value=''),patch.object(t.pm,'record'),patch.object(t.p,'audit'),patch.object(t,'model',return_value='PASS'),patch.object(t,'evidence',return_value='sample.py'),patch.object(t.sp,'run',return_value=Mock(returncode=0,stdout=b'Ran 3 tests',stderr=b'')):
  r.ROOT.mkdir()
- j=dict(project='demo',id=k,profile='gemma',suite='unittest',memory=dict(version=1),recoverable=True,state='queued',end=0,title='test')
+ j=dict(project='demo',id=k,decision_schema=1,profile='gemma',suite='unittest',memory=dict(version=1),recoverable=True,state='queued',end=0,title='test')
  j['architecture']=arch_fixture.a.route(j['profile'])
  j['steps']=[dict(state='done')]+[t.node(j,i) for i in range(5)]
  r.init(j,dict(prompt='test',memory_revision='v',checkpoint='yes'),'digest')

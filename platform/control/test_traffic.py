@@ -18,4 +18,13 @@ with tempfile.TemporaryDirectory() as d:
   c.execute("insert into session_message values('i','s','idle',1900,?,3)",(json.dumps({'outcome':'succeeded'}),))
   c.commit()
   assert traffic.read(f,'demo',{})[0]['state']=='done'
+  c.execute("update session_message set data=? where id='m'",(json.dumps({'text':'Finish the refactoring'}),))
+  c.commit()
+  assert traffic.read(f,'demo',{})[0]['state']=='review'
+  for index,status in enumerate(['error','error','error','completed']):
+   c.execute("insert into session_part values('a','tool',?,?)",(json.dumps(dict(name='edit',state=dict(status=status))),index))
+   c.commit()
+   row=traffic.read(f,'demo',{})[0]
+   assert row['state']==('failed' if index<3 else 'review')
+   assert 'independent verification' in row['outcome']
 print('PASS queued, in-progress, done history and token masking')

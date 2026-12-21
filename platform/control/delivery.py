@@ -1,4 +1,4 @@
-import completion_policy as completion
+import completion_policy as completion,decisions
 import re,json,hashlib,time
 def key(token):
  return hashlib.sha256(token.encode()).hexdigest()[:32]
@@ -18,6 +18,8 @@ def poll(token):
   if f.is_symlink() or not re.fullmatch('[a-f0-9]{20}',f.stem):continue
   j=json.loads(f.read_text())
   if j.get('watch')!=token or j.get('source')!='SMARTINI':continue
+  import workflow
+  j['workflow_id']=workflow.identity(j,team.root)
   return progress(j,c.base)
  return 'STOP'
 def answer(scope,k,answer,origin):
@@ -28,7 +30,9 @@ def answer(scope,k,answer,origin):
 
 def progress(j,base):
  if not re.fullmatch('[a-f0-9]{20}',j['id']):return 'STOP'
- if j['state']=='needs-input' and j.get('question'):return text(j)+'\n\n'+completion.summary(j)+'\n\n[Workflow]('+base+':8445/agents/#'+j['id']+')'
+ wid=j.get('workflow_id',j['id'])
+ if not re.fullmatch('[a-f0-9]{20}',wid):return 'STOP'
+ if j['state']=='needs-input' and j.get('question'):return text(j)+decisions.chat(j)+'\n\n'+completion.summary(j)+'\n\n[Workflow]('+base+':8445/agents/#'+wid+')'
  # Only controlled labels enter chat. Logs, prompts and code stay on the owner dashboard.
  labels=[]
  for n in j.get('steps',[]):
@@ -40,6 +44,6 @@ def progress(j,base):
   labels.append(name+' · '+state)
  state=j['state']
  if not re.fullmatch('[a-z-]{1,24}',state):state='updated'
- url=base+':8445/agents/#'+j['id']
+ url=base+':8445/agents/#'+wid
  header='FINAL ' if j.get('end') or state=='paused' else 'LIVE '
- return header+'**'+state+'** · [Workflow]('+url+')\n\n'+' → '.join(labels[-8:])+('\n\n'+completion.summary(j) if header=='FINAL ' else '')
+ return header+'**'+state+'** · [Workflow]('+url+')\n\n'+' → '.join(labels[-8:])+decisions.chat(j)+('\n\n'+completion.summary(j) if header=='FINAL ' else '')

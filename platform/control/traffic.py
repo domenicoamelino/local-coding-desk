@@ -1,5 +1,5 @@
 from team import root,p,json,time,clean,lock,Path
-import sqlite3,threading,os
+import sqlite3,threading,os,outcome
 cache=None
 guard=threading.Lock()
 def read(db,s,links):
@@ -32,11 +32,12 @@ def read(db,s,links):
       name=part.get('name') or 'OpenCode'
       text=part.get('text','')
       if status:text=str(st.get('error') or status)+' '+', '.join(d.get('snapshot',{}).get('files',[]))
-      j['steps'].append(dict(name=name,model=model,start=a,end=end,state='failed' if status=='error' else 'done' if end else 'in-progress',output=clean(text)[:900]))
+      j['steps'].append(dict(name=name,tool_status=status,model=model,start=a,end=end,state='failed' if status=='error' else 'done' if end else 'in-progress',output=clean(text)[:900]))
   for m in c.execute('select id,session_id,time_created from session_inbox'):
    if m['session_id'] not in links:
     jobs.append(dict(id=m['id'],project=s,title='Queued OpenCode request',session=m['session_id'],source='OpenCode',start=m['time_created']/1000,end=0,state='queued',steps=[]))
   for j in jobs:
+   outcome.direct(j)
    if not j['steps']:j['steps']=[dict(name='OpenCode',start=j['start'],end=j['end'],state=j['state'],output='Waiting for model' if not j['end'] else j['state'])]
    if j['session'] in links:
     n=links[j['session']]
@@ -59,8 +60,8 @@ def audit_tail():
  return [[clean(v)[:85] for v in json.loads(x)] for x in reversed(lines) if x.endswith('\n')]
 def collect():
  jobs=[];bad=[];links={}
- for f in root.glob('*.json'):
-  j=json.loads(f.read_text())
+ import workflow
+ for j in workflow.records(root):
   import team,recovery
   recovery.decorate(j)
   if not j['end'] and j['state']!='paused' and not (lock.locked() and team.current==j['id']):
@@ -70,6 +71,9 @@ def collect():
   jobs.append(j)
   for n in j['steps']:
    if n.get('session'):links[n['session']]=n
+ import decisions
+ for job in jobs:decisions.decorate(job)
+ jobs=list(workflow.project(jobs, detailed=True))
  dirs=[(x.name,x/'state') for x in p.TASKS.iterdir() if (x/'info').is_file()]+[('pilot',p.BASE/'web/data')]
  for s,d in dirs:
   try:jobs.extend(read(d/'share/opencode/opencode.db',s,links))

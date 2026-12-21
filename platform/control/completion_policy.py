@@ -61,12 +61,31 @@ def summary(j):
     state=j.get('state')
     info=j.get('completion',{})
     lines=[]
+    if any(r.get('advice') for s in j.get('steps',[]) for r in s.get('reviews',[]) if r.get('state')=='accepted'):
+        lines.append('Optional design feedback recorded')
+    if j.get('web_evidence'):
+        lines.append('Web source inspected')
+    if j.get('coordination'):
+        lines.append('Technical questions routed internally')
+    if state=='review' and j.get('technical_stop'):
+        lines.append('Technical recovery stopped. Inspect the blocked stage. No implementation answer required.')
     if 'gate' in info:
         lines.append('Required checks '+('passed' if info['gate'] else 'failed'))
     if 'tests' in info:lines.append(str(int(info['tests']))+' tests run')
     if re.fullmatch(r'\d+/\d+',info.get('checks','')):lines.append('Independent checks '+info['checks'])
-    if 'changed' in info:lines.append(str(int(info['changed']))+' reported files')
+    if j.get('unverified_changes'):
+        lines.append('File changes could not be verified. Inspect the worktree.')
+    if 'observed_files' in j:
+        count=int(j['observed_files'])
+        lines.append(str(count)+' independently observed file changes' if count else 'No net file changes since approval')
+        if not count:lines.append('No implementation verified')
+        elif state=='done':lines.append('Verified against required checks and review')
+        else:lines.append('Verification incomplete')
+        if j.get('no_op_retry'):lines.append('One correction used after an empty edit')
+    elif 'changed' in info:lines.append(str(int(info['changed']))+' reported files')
     stages=j.get('steps',[])
+    browser=next((x.get('browser') for x in reversed(stages) if x.get('name')=='Tester' and x.get('start')),None)
+    if browser:lines.append('Desktop and mobile browser checks passed' if browser.startswith('PASS') else 'Browser checks failed')
     reviewed=next((x.get('state') for x in reversed(stages) if x.get('name')=='Reviewer'),None)
     if reviewed=='done':lines.append('Reviewer passed')
     if j.get('end') and j.get('start'):lines.append(str(round(j['end']-j['start']))+'s')

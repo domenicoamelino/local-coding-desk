@@ -91,3 +91,12 @@ def route(text, scope, data):
             '2. Apply scoped changes in the isolated worktree.\n'
             f'3. Run **{suite}** checks and report review findings or blockers.')
     return ask('stack')
+
+
+def web_goal(text,tree):
+    """Infer a runner only for a clear UI request in a standalone site."""
+    from pathlib import Path
+    return (isinstance(tree,Path) and (tree/'index.html').is_file() and not (tree/'index.html').is_symlink()
+            and not (tree/'package.json').exists()
+            and bool(re.search(r'\b(?:html|css|javascript|themes?|colou?rs?|selector|button|webpage|ui)\b',text,re.I))
+            and not re.search(r'\b(?:python|backend|database|server|api|unittest)\b',text,re.I))

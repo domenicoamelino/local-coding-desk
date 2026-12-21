@@ -26,6 +26,7 @@ def record(j):
   if n.get('_logged')==key:continue
   n['_logged']=key
   rows.append(dict(at=time.time(),role=n.get('name','Intake'),state=n['state'],model=n.get('model',''),step=i+1,files=[r['file']+' '+r['state'] for r in n.get('assignments',[])]))
+  if n.get('decision'):rows[-1]['decision']=n['decision']
  del rows[:-180]
 def explicit(j,text,request):
  if re.search(r'(?i)\b(?:not|never|except|unless|skip|omit|without|instead|maybe|optional|exclude|ignore|don.t|no)\b',request):return

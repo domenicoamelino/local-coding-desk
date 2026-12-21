@@ -22,6 +22,15 @@ class Handler(h.BaseHTTPRequestHandler):
   if self.path!='/v1/chat/completions' or not 0<size<4000000:return self.send_error(403)
   d=json.loads(self.rfile.read(size))
   if d['model'] not in ('gemma4:26b','qwen3.5:9b-q8_0'):return self.send_error(403)
+  if len(sys.argv)==4:
+   import desk_chat
+   request=desk_chat.select(d,sys.argv[3])
+   if request:
+    try:text=desk_chat.answer(sys.argv[3],request)
+    except Exception:text='Planner unavailable. Check workspace and workflow status before retrying.'
+    kind,body=desk_chat.response(d,text)
+    self.send_response(200);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(body)));self.end_headers()
+    self.wfile.write(body);return
   if subprocess.call(["python3","-B","control/gate",d["model"]]):return self.send_error(503)
   if subprocess.call(['python3','web3/prepare.py',d['model']]):return self.send_error(503)
   if len(sys.argv)==4:project_memory.inject(sys.argv[3],d)
