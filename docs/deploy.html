@@ -3,13 +3,17 @@
 <body><nav aria-label="Guides"><a href="index.html">Operator guide</a><a href="start.html">Linux prerequisites</a><a href="team.html">Agent workshop</a><a href="um870.html">UM870 case study</a></nav>
 <main><header><small>LOCAL CODING DESK / DEPLOYMENT</small><h1>From a clean clone to a terminal conversation</h1>
 <p>Run the team on a dedicated Linux machine and control it from a terminal. Add SMARTINI’s later if you want browser chat.</p></header>
-<aside>Validated here: disposable staging, simulated confirmations and a read-only terminal status request. A complete clean-host deployment still needs a second Linux machine. Never run the dedicated installer on an existing shared server.</aside>
+<aside>A clean Ubuntu 24.04 VM passed worktree isolation and authenticated OpenCode V2 catalog checks after administrator review of Bubblewrap permissions. Full service startup, tailnet routing and inference still require validation on a provisioned target. Never run the dedicated installer on an existing shared server.</aside>
 <h2>1 · Choose the machine</h2>
 <p>Choose a fresh Linux host or VM with systemd, a non-root service account and a private home directory. Budget 64 GiB RAM for the reference model set. Use Python 3.11 or newer. Follow <a href="start.html">the prerequisite and model checklist</a> through the Ollama and Docker downloads. Install OpenCode at <code>~/.local/bin/opencode</code>. Check Git supports orphan worktrees, Docker works without sudo and the Tailscale identity is yours. Configure user-service persistence with the host administrator if jobs must survive logout.</p>
 <pre>git clone https://github.com/domenicoamelino/local-coding-desk.git
 cd local-coding-desk
 python3 -B tools/launch.py stage
+python3 -B tools/launch.py rehearse
 python3 -B tools/launch.py check</pre>
+<h3>Read the rehearsal result</h3>
+<p>Run <code>rehearse</code> as the service user after installing Git, Bubblewrap, Python and the standalone OpenCode V2 binary. It creates a temporary welcome worktree, tests Git protection and network isolation, starts OpenCode without a model relay, requires an anonymous 401 and waits for every configured local model to appear after authentication. It deletes the temporary tree on exit. This checks provider configuration without loading weights. Both <code>check</code> and <code>install</code> repeat it.</p>
+<p>On Ubuntu, a loopback RTM_NEWADDR failure can mean AppArmor denied the sandbox a user namespace. Ask the administrator to inspect kernel denials for bwrap and review a distribution-supported executable-specific profile. The VM needed a temporary profile for /usr/bin/bwrap. Keep global restrictions enabled. Retry until all probes pass. If the editor exits, check its version and permissions profile. OpenCode V2 2.4.5 passed. V1 1.19.6 rejected the permissions.</p>
 <p>Stage uses a temporary directory. Check verifies tools, the system Python, source and running services. Review model tags in the <a href="team.html">agent workshop</a> before installation. Check your RAM reserve and available disk before pulling weights.</p>
 <h2>2 · Install once and start</h2>
 <pre>python3 -B tools/launch.py install YOUR-TAILSCALE-LOGIN
@@ -21,6 +25,7 @@ python3 -B tools/launch.py chat</pre>
 <p>Install Python and OpenSSH on your controller. Verify the SSH host key independently and sign in once. Set up an SSH alias called <code>desk</code> for your dedicated Linux user. On Windows PowerShell use <code>py -3</code> in place of <code>python3</code>. On macOS or Linux use the commands below from a local clone. WSL2 requires a Linux distribution with systemd and the same host prerequisites. Native Windows and macOS hosting is unverified.</p>
 <pre>python3 tools/launch.py --ssh desk clone
 python3 tools/launch.py --ssh desk stage
+python3 tools/launch.py --ssh desk rehearse
 python3 tools/launch.py --ssh desk check
 python3 tools/launch.py --ssh desk install YOUR-TAILSCALE-LOGIN
 python3 tools/launch.py --ssh desk start

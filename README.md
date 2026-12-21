@@ -4,6 +4,8 @@
 
 Build a self-hosted coding team around OpenCode and local Ollama models. An owner approves a scoped request, five roles work on an isolated Git worktree, and a dashboard records the handoffs, questions and evidence. Committing and pushing are separate owner decisions.
 
+Before installing services, run `python3 -B tools/launch.py rehearse` on the dedicated Linux target with Git, Bubblewrap and standalone OpenCode V2 installed. See the [deployment guide](docs/deploy.html) for the sandbox checks and troubleshooting.
+
 **Start here** · [Run the offline example](#try-the-handoffs) · [Install on a dedicated Linux host](deployments/dedicated-linux/) · [UM870 case study](deployments/um870/)
 
 ## Try the handoffs

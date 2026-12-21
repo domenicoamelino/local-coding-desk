@@ -14,7 +14,7 @@ python3 -B examples/orchestration/walkthrough.py --answer 'double(n)'</pre>
 <h2>2 · Prepare the machine</h2>
 <p>Plan for 64 GiB RAM or more with these weights and check disk space before downloads. The dedicated guard reserves 12 GiB before model allocations. Use a Linux system with systemd user services and working user namespaces. The reference editor was OpenCode v2.4.5. Other releases require compatibility checks for the profile, server and session API.</p>
 <ol><li>Have the administrator provision Git with orphan worktrees, Python 3 and system Jinja2, Bash, curl, coreutils, bubblewrap, systemd-socket-proxyd, Docker Engine, Ollama and Tailscale. See <a href="index.html">Prepare a host</a> for the reference stack. Docker access is privileged. Use a dedicated trusted account.</li>
-<li>Obtain a compatible standalone OpenCode binary from a trusted release and verify its checksum. Put it at <code>~/.local/bin/opencode</code> with execute permission. It must run when mounted at <code>/oc</code> in the sandbox. A launcher requiring a global npm installation may fail there.</li>
+<li>Obtain a standalone OpenCode V2 binary (tested with 2.4.5) from a trusted release and verify its checksum. Put it at <code>~/.local/bin/opencode</code> with execute permission. It must run when mounted at <code>/oc</code> in the sandbox. A launcher requiring a global npm installation may fail there.</li>
 <li>Join a private tailnet with HTTPS enabled. Restrict access to your operator. Find your exact account login and the host DNS name with <code>tailscale status --json</code>. Check that ports 8444 through 8446 are free. Keep unrelated routes intact.</li></ol>
 <pre>git worktree add -h
 /usr/bin/python3 -c 'import jinja2'

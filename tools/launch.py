@@ -86,7 +86,7 @@ def main():
     execute(a.action,*a.values)
 
 
-ACTIONS=dict(check=0,install=1,start=0,status=0,chat=0,stage=0)
+ACTIONS=dict(check=0,install=1,start=0,status=0,chat=0,stage=0,rehearse=0)
 UNITS="um870-peer.socket um870-manager.socket um870-front.socket um870-code.service um870-manager.service".split()
 
 
@@ -96,6 +96,13 @@ def execute(action,*values):
         os.execv(sys.executable,[sys.executable,"-B",str(ROOT/"tools/chat.py")])
     if action=="stage":
         return run(sys.executable,"-B","install/test_stage.py")
+    if action in ("install","check","rehearse"):
+        need("git","bwrap")
+        if not os.access(HOME/".local/bin/opencode",os.X_OK):
+            raise SystemExit("Install OpenCode at ~/.local/bin/opencode")
+        run(sys.executable,"-B","install/rehearse.py")
+        if action=="rehearse":
+            return
     if action in ("install","check"):
         need("git","bwrap","docker","tailscale","systemctl","curl","timeout","systemd-run","ollama")
         run(sys.executable,"-B","install/setup.py")
@@ -104,8 +111,6 @@ def execute(action,*values):
         run("tailscale","status")
         run("ollama","list")
         run(*SYSTEM,"show","--property=Version")
-        if not os.access(HOME/".local/bin/opencode",os.X_OK):
-            raise SystemExit("Install OpenCode at ~/.local/bin/opencode")
         if action=="install":
             free(4096,4105,4106,14197)
             run(sys.executable,"-B","install/setup.py","--install",values[0])

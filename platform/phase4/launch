@@ -16,6 +16,9 @@ fi
 if [ "${2:-}" = probe ]; then
  exec bwrap "${args[@]}" python3 -I - "$s" "$root/managed/repos/$(python3 -c 'import sys,json;print(json.load(open(sys.argv[1]))["repo"])' "$t/info")/.git/HEAD" <phase4/probe
 fi
+if [ "${2:-}" = offline-check ]; then
+ exec bwrap "${args[@]}" --ro-bind "$PWD/control/project-test" /project-test --bind "$root/link" /link python3 -I /inner.py <"$root/web/password"
+fi
 d=$XDG_RUNTIME_DIR/um870-code
 mkdir -p "$d/link"
 for f in "$d/link/ui" "$d/socket"; do if [ -S "$f" ]; then unlink "$f"; fi; done
