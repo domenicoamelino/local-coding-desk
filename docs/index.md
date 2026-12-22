@@ -1,0 +1,15 @@
+---
+layout: default
+title: Local Coding Desk
+---
+
+# Local Coding Desk
+
+Build from a Windows PC with a private Gemma server. OpenCode runs a Tech Lead and a Developer. Agent Traffic shows their work and lets you steer a stalled request.
+
+1. [Install OpenCode, connect a server and try a disposable project](setup.md)
+2. [Understand the agents, permissions and Supervisor](architecture.md)
+3. [Read the operator guide](https://github.com/domenicoamelino/local-coding-desk/blob/main/Peers.md)
+4. [Review open issues and the latest engineering handoff](https://github.com/domenicoamelino/local-coding-desk/blob/main/HANDOFF.md)
+
+**Experimental release.** Verify the final files yourself. The Supervisor can display Review required even after a failing check. This website contains documentation only. Open the private URL printed by your Windows launcher to control a session.

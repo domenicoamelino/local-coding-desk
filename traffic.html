@@ -1,0 +1,149 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent Traffic · Peers</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f5f8;color:#162e44;font:15px/1.5 "Segoe UI",sans-serif;margin:0}main{max-width:1180px;margin:auto;padding:28px 4%}header,nav,.stats,.flow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:30px;letter-spacing:-1px;margin:2px 0}small,.sub,time{color:#516779;font-size:13px}.eyebrow{color:#006b63;font-weight:700;letter-spacing:2px;font-size:11px}#live{background:#12354c;color:white;border-radius:12px;padding:17px 20px;margin:18px 0 12px}#state{font-size:20px;font-weight:650}#signal{color:#bbd7e6}.flow{align-items:stretch}.flow button{flex:1;min-width:185px;text-align:left;border-top:4px solid #3379bd}.flow button:nth-child(3){border-top-color:#00876c}.flow button:last-child{border-top-color:#8255b5}.arrow{align-self:center;color:#718197;font-weight:bold}.stats{margin:16px 0;color:#415a70;gap:24px}button,input,select{font:inherit;padding:9px 13px;border:1px solid #cedae3;border-radius:9px;background:white;color:inherit}button{cursor:pointer}button:hover{border-color:#168b87}button.active{background:#e2f5ef;box-shadow:0 0 0 1px #007664}input{flex:1;min-width:150px}nav{margin:16px 0}.row{display:grid;width:100%;grid-template-columns:74px 96px 95px minmax(0,1fr) 97px;gap:9px;text-align:left;border:0;border-bottom:1px solid #e4e9ef;border-radius:0;align-items:center}.label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}strong{font-size:14px}.tag{padding:3px 6px;background:#edf1f7;color:#405976;font-size:12px;border-radius:5px;text-align:center}.completed{color:#00694f;background:#dff6ed}.failed,.error{background:#fee4df;color:#992c21}.notice,.running,.pending{background:#fff0d6;color:#894700}#list{border-radius:11px;overflow:auto;max-height:52vh}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 "Segoe UI",sans-serif;margin:0;padding:14px;background:#e8eef5}#detail{border-left:4px solid #307bb1;margin-bottom:12px}#detail:empty{display:none}b{display:block}.flow .sub{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}footer{margin-top:16px}@media(max-width:720px){.arrow{display:none}.row{grid-template-columns:68px 1fr 85px}.label{grid-column:1/4;white-space:normal}.tag{grid-column:3;grid-row:1}.row strong{grid-row:2}.row .label{grid-row:3}.flow button{min-width:140px}}
+#watch{background:white;border:1px solid #d5dfe9;border-radius:14px;padding:16px;margin:12px 0;overflow-wrap:anywhere}
+#commands[hidden]{display:none}#commands{display:flex;flex-wrap:wrap;gap:8px}#commands button:disabled{opacity:.48;cursor:default}
+[data-act=stop]{color:#a62339}#watch details{margin-top:10px}#watch summary{cursor:pointer;font-weight:600}
+#steps button{display:block;width:100%;text-align:left;margin:6px 0;white-space:normal;overflow-wrap:anywhere}#feedback{color:#91540a}
+#paths{display:block;white-space:pre-wrap}#detail{max-height:360px;overflow:auto}
+#evidence{display:block;white-space:pre-wrap;overflow:auto;max-height:370px;background:#102839;color:#e3f2ff;padding:14px;border-radius:8px;font-size:13px}
+#proof nav{margin-top:10px}#proof .active{color:white;background:#155575}#proof summary{color:#155575}
+</style>
+<main><header><div><div class="eyebrow">OPENCODE / PEERS</div><h1>Agent Traffic</h1></div><small id="session"></small></header>
+<div id="live"><div id="state">Connecting…</div><div id="signal"></div></div>
+<section id="requestPanel" hidden style="background:white;padding:18px;border:1px solid #ccdbe4;border-radius:12px;margin:12px 0">
+<div class="eyebrow">REQUEST · SUPERVISOR</div>
+<h2 id="requestState" aria-live="polite"></h2>
+<div id="requestIssue" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
+<p id="requestProof"></p>
+<details><summary>Original request and Lead plan</summary><div id="requestPlan" style="white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
+<details><summary>Recovery history and limits</summary><div id="requestEvents" style="white-space:pre-wrap;overflow-wrap:anywhere"></div></details>
+<div id="requestActions">
+<label for="ownerNote">Answer or guide the Tech Lead within the approved scope</label>
+<textarea id="ownerNote" maxlength="1500" rows="3" style="width:100%;margin:8px 0;padding:10px;font:inherit"></textarea>
+<button data-flow="guide">Send guidance</button> <button data-flow="retry">Retry differently</button>
+<button data-flow="delegate">Request new Developer</button> <button data-flow="fresh">Start fresh Lead</button>
+<button data-flow="accept">Confirm complete</button></div>
+<p id="requestFeedback" role="status"></p></section>
+<section id="watch"><div class="eyebrow">SUPERVISOR</div><b id="health">Connecting…</b>
+<div class="sub" id="timing"></div>
+<nav id="commands" hidden><button data-act="pause">Pause workflow</button><button data-act="resume">Enable resume</button><button data-act="return">Return to Lead</button><button data-act="stop">Stop workflow</button></nav>
+<div role="status" id="feedback"></div>
+<details><summary id="files">Changed files</summary><pre id="paths"></pre></details>
+<details id="proof"><summary>Engineering evidence</summary>
+<nav><button id="diffView">Changes</button><button id="faultView">Failures</button><button id="testView">Commands</button><button id="accessView">Permissions</button></nav>
+<pre id="evidence"></pre></details>
+<details open><summary>Assignments and handoffs</summary><div id="steps"></div></details></section><div class="flow"><button id="lead"><b>Tech Lead</b><span class="sub"></span></button><span class="arrow">→</span><button id="dev"><b>Developer</b><span class="sub"></span></button><span class="arrow">→</span><button id="review"><b>Supervisor & review</b><span class="sub"></span></button></div>
+<div class="stats" id="stats"></div>
+<nav><button id="all">All events</button><input id="query" placeholder="Search files or actions" aria-label="Search events"><select id="filter" aria-label="Filter"><option value="">All outcomes</option><option>completed</option><option>error</option><option>notice</option><option>message</option></select></nav>
+<pre id="detail"></pre><div id="list"></div><footer class="sub">Latest events first · Select a row for details. Review permissions in OpenCode. A completed tool is not a verified feature.</footer></main>
+<script>
+const archive=null;
+const el=id=>document.getElementById(id);
+let data,mode='all',selected,offline=false;
+const stamp=t=>t?new Date(t).toLocaleTimeString():'—';
+let view='changes';
+function evidence(){
+ const proof=data.evidence||{};
+ for(const [id,key] of [['diffView','changes'],['faultView','failures'],['testView','commands'],['accessView','permissions']]){
+ el(id).onclick=()=>{view=key;evidence()};el(id).classList.toggle('active',view===key)}
+ const value=proof[view]||{};
+ const content=Object.keys(value).length?(view==='changes'?Object.values(value).join('\n\n'):JSON.stringify(value,null,2)):'Nothing recorded yet.';
+ if(el('evidence').textContent!==content)el('evidence').textContent=content;
+}
+function supervisor(e){
+ evidence();
+ const s=data.supervisor||{},age=Date.now()/1000-s.beat,disabled=offline||s.dead||!s.beat||age>10;
+ el('health').textContent=archive?'Archived session':disabled?'Supervisor unavailable':s.hold==='stop'?'Stopped · restart Peers for a new run':s.hold==='pause'?'Paused':s.status;
+ el('timing').textContent=s.beat?'Last progress '+s.age+'s ago · Output quiet '+s.quiet+'s · Blockers '+s.blocks+' · Monitor '+stamp(s.beat*1000)+' · '+(s.power||''):'';
+ el('commands').hidden=!!archive||!s.beat;
+ for(const btn of document.querySelectorAll('[data-act]')){
+ const a=btn.dataset.act;
+ btn.disabled=disabled||s.hold==='stop'||(a==='return'&&(!s.developer||!!s.hold))||(a==='pause'&&!!s.hold)||(a==='resume'&&s.hold!=='pause')
+ }
+ el('files').textContent='Changed files · '+(s.changed||[]).length;
+ el('paths').textContent=(s.changed||[]).join('\n')||'No recorded changes';
+ const steps=el('steps');steps.replaceChildren();
+ const tasks=e.filter(x=>x.tool==='subagent');
+ tasks.forEach((x,i)=>{
+ const b=document.createElement('button');
+ const child=x.detail.match(/Developer session (\S+)/)?.[1];
+ const events=e.filter(y=>child&&y.sid===child);
+ const report=events.filter(y=>y.tool==='report').at(-1);
+ const live=child&&child===s.developer&&!archive;
+ const blocked=report&&/^(blocked|paused)/i.test(report.detail);
+ const status=live?'Working':blocked?'Blocked · inspect failure':report?'Report available':'Check handoff';
+ b.textContent=(i+1)+' · '+x.label+' — '+status;
+ b.onclick=()=>{el('detail').textContent=[x.detail,...events.map(y=>y.tool+' · '+y.status+' · '+y.detail)].join('\n\n');el('detail').scrollIntoView({block:'nearest'})};steps.append(b)
+ });
+ if(!tasks.length)steps.textContent='Awaiting the first handoff.';
+}
+for(const btn of document.querySelectorAll('[data-act]'))btn.onclick=async()=>{
+ const action=btn.dataset.act,s=data.supervisor;
+ if(!confirm(({return:'Interrupt this Developer and send progress to the Lead?',pause:'Interrupt active work? Resume requires a new instruction.',resume:'Allow new instructions? Nothing will restart automatically.',stop:'Stop this workflow until Peers is relaunched? Partial edits remain in the copy.'})[action]))return;
+ try{const r=await fetch('control',{method:'POST',headers:{'X-Peers':'control','Content-Type':'application/json'},body:JSON.stringify({action,developer:s.developer,active:s.active})});
+ el('feedback').textContent=r.ok?(action==='resume'?'Send a new instruction to the Lead in OpenCode.':'Requested · check the Supervisor events for confirmation.'):'Session changed or unavailable. Check current status.'}
+ catch{el('feedback').textContent='Could not reach Supervisor.'}
+};
+let sending=false,workflowId='';
+function showWorkflow(){
+ const w=data.workflow;
+ el('requestPanel').hidden=!w;if(!w)return;
+ if(workflowId!==w.id){workflowId=w.id;el('ownerNote').value='';el('requestFeedback').textContent=''}
+ el('requestState').textContent=w.status;
+ el('requestIssue').textContent=w.issue;
+ el('requestProof').textContent='Changed files · '+(w.changed.join(', ')||'none recorded')+'  |  '+(w.checked?'Last command exited 0':'No current passing command')+'  |  Lead recoveries '+(w.counts.lead||0)+' / '+w.limits.lead;
+ el('requestPlan').textContent=[w.request,...w.steps].join('\n');
+ el('requestEvents').textContent=Object.entries(w.limits).map(([k,v])=>k+' '+(w.counts[k]||0)+'/'+v).join(' · ')+'\n'+w.history.map(h=>stamp(h.time*1000)+'  '+h.event).join('\n');
+ el('requestActions').hidden=!!archive||data.closed;
+ const idle=['Needs input','Review required','Cancelled'].includes(w.status);
+ for(const btn of document.querySelectorAll('[data-flow]')){
+  const a=btn.dataset.flow;
+  btn.disabled=sending||offline||!!archive||data.closed||!!data.supervisor.hold||data.supervisor.dead||
+    (a==='guide'?!idle&&!['Working','Lead working','Developer working'].includes(w.status):!idle)||
+    (a==='accept'&&w.status!=='Review required')||(a==='fresh'&&!!w.counts.fresh);
+  btn.onclick=async()=>{
+   const note=el('ownerNote').value.trim();
+   if(a==='guide'&&!note){el('ownerNote').focus();return}
+   if(a==='fresh'&&!confirm('Start a new Lead chat in this same copy?'))return;
+   sending=true;showWorkflow();
+   try{
+    const r=await fetch('control',{method:'POST',headers:{'X-Peers':'control','Content-Type':'application/json'},body:JSON.stringify({action:a,id:w.id,rev:w.rev,note})});
+    if(!r.ok)throw Error();
+    el('ownerNote').value='';el('requestFeedback').textContent='Accepted. Follow the workflow history for delivery.';
+   }catch{el('requestFeedback').textContent='Check current status and chat before retrying. Delivery could not be confirmed.'}
+   finally{sending=false}
+  }
+ }
+}
+function render(){
+ if(!data)return;
+ const e=data.events,age=Math.max(0,Math.floor(Date.now()/1000-data.beat));
+ supervisor(e);showWorkflow();
+ const auth=data.evidence?.permissions?.session;
+ el('session').textContent=data.session+' · '+data.mode+(auth?' · '+auth.approved.length+' approved · '+Object.keys(auth.revoked).length+' revoked':'');
+ el('state').textContent=offline?'Disconnected · last known events':data.status;
+ el('signal').textContent=(archive?'Snapshot':('Updated '+age+'s ago · heartbeat '+data.period+'s'))+' · '+stamp(data.beat*1000)+(data.chunks?' · '+data.chunks+' stream chunks':'');
+ for(const [id,role] of [['lead','Tech Lead'],['dev','Developer'],['review','Control']]){
+ const last=e.filter(x=>x.role===role).at(-1);
+ el(id).querySelector('span').textContent=last?stamp(last.ts)+' · '+last.label:'No events yet';
+ }
+ const edits=e.filter(x=>['write','edit','patch'].includes(x.tool)&&x.status==='completed');
+ el('stats').textContent=edits.length+' edits   ·   '+new Set(edits.map(x=>x.label)).size+' files   ·   '+e.filter(x=>x.tool==='subagent'&&x.status==='completed').length+' handoffs   ·   '+data.reads+' overlapping reads   ·   '+e.filter(x=>['failed','error'].includes(x.status)).length+' errors';
+ for(const id of ['all','lead','dev','review'])el(id).classList.toggle('active',mode===id);
+ const list=el('list'),top=list.scrollTop,query=el('query').value.toLowerCase(),filter=el('filter').value;
+ list.replaceChildren();
+ for(const x of [...e].reverse()){
+ if(mode==='lead'&&x.role!=='Tech Lead'||mode==='dev'&&x.role!=='Developer'||mode==='review'&&!['report','subagent','signal','shell'].includes(x.tool))continue;
+ if(filter&&filter!==x.status&&!(filter==='error'&&x.status==='failed')||!(x.detail+' '+x.label+' '+x.tool).toLowerCase().includes(query))continue;
+ const row=document.createElement('button');row.className='row';row.classList.toggle('active',selected===x.id);
+ for(const [tag,value,cls] of [['time',stamp(x.ts)],['span',x.role],['strong',x.tool],['span',x.label,'label'],['span',x.status,'tag '+x.status]]){
+ const part=document.createElement(tag);part.textContent=value;part.className=cls||'';row.append(part)}
+ row.onclick=()=>{selected=x.id;el('detail').textContent=x.role+'  '+x.sid+'  ·  '+x.tool+'  ·  '+x.status+'\n'+x.detail;render()};list.append(row)}
+ if(!list.children.length)list.textContent='No matching events yet.';list.scrollTop=top
+}
+for(const id of ['all','lead','dev','review'])el(id).onclick=()=>{mode=id;selected=null;el('detail').textContent='';render()};
+el('query').oninput=el('filter').onchange=render;
+async function refresh(){try{data=archive||await (await fetch('state',{cache:'no-store',signal:AbortSignal.timeout(4500)})).json();offline=!archive&&Date.now()/1000-data.beat>15;render()}catch{offline=true;el('state').textContent='Disconnected · reopen saved snapshot';if(data)render()}if(!archive)setTimeout(refresh,2500)}
+refresh()
+</script></html>

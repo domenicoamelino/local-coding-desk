@@ -1,8 +1,0 @@
-from pathlib import Path
-p=Path('runtime.py')
-s=p.read_text().replace("if own(s,'db'):return initdb(s)","if own(s,'db'):return initdb(s)").replace(" if not (space(s)/'dbready').exists():\n  (space(s)/'dbready').touch()",''' pg=space(s)/'pgdata'/'pg_hba.conf'
- if pg.is_symlink() or not pg.is_file() or pg.resolve()!=pg:raise ValueError('Unsafe DB policy')
- pg.write_text("local expenses expense_app trust\\nlocal all all reject\\n")
- cmd(*a,'SELECT pg_reload_conf()')
- (space(s)/'locked').touch()''').replace("def initdb(s):\n","def initdb(s):\n if (space(s)/'locked').exists():return\n")
-p.write_text(s)

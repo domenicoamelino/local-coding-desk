@@ -1,0 +1,11 @@
+{
+  "heartbeat_seconds": 10,
+  "warn_reads": 3,
+  "coach_reads": 5,
+  "return_reads": 8,
+  "max_interventions": 2,
+  "quiet_seconds": 90,
+  "stall_seconds": 180,
+  "first_token_seconds": 310,
+  "progress_seconds": 600
+}

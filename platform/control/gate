@@ -1,5 +1,0 @@
-from guard import *
-model=sys.argv[1]
-s=snapshot()
-load=0 if model in s['models'] else {'gemma4:26b':23040,'qwen3.5:9b-q8_0':11264}[model]
-if reasons(s,load,512):raise SystemExit(1)

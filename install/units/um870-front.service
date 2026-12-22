@@ -1,5 +1,0 @@
-[Unit]
-Requires=um870-code.service
-After=um870-code.service
-[Service]
-ExecStart=/usr/lib/systemd/systemd-socket-proxyd %t/um870-code/link/ui

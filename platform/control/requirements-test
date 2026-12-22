@@ -1,6 +1,0 @@
-from runtime import *
-s='expense-manager';d=space(s)
-print(container(0,['node','-e',"for(let m of ['react','react-dom','esbuild','typescript']) console.log(m,require(m+'/package.json').version)"],mounts=[(d/'js/node_modules','/node_modules',False)]))
-print(container(1,['python','-c','import fastapi,pytest,psycopg;print(fastapi.__version__,pytest.__version__,psycopg.__version__)'],mounts=[(d/'py','/deps',False)],env=['PYTHONPATH=/deps']))
-db(s)
-print(container(1,['python','-c','import psycopg;print(psycopg.connect("host=/db dbname=expenses user=expense_app").execute("select version()").fetchone()[0])'],mounts=[(d/'py','/deps',False),(d/'socket','/db',False)],env=['PYTHONPATH=/deps']))
