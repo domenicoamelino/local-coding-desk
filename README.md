@@ -1,5 +1,11 @@
 # Local Coding Desk · OpenCode Peers
 
+## Single-agent OpenCode Build
+
+For the browser workflow start with [installation](docs/browser-testing.md) and [Smart Vision and acceptance checks](docs/visual-validation.md). Launch OpenCode Browser.cmd before making edits. The older Peers workflow below is optional.
+
+## Peers workflow
+
 A Windows workstation runs OpenCode, two coding roles, a Supervisor and Agent Traffic. A separate machine runs Gemma through Ollama. A fresh clone creates a new local installation. You can move a project separately and continue from its files.
 
 **Experimental.** The Settings trial ended with invalid JavaScript and a misleading review state. Review the diff and independently verify behavior before transferring changes. [Resume the engineering work](HANDOFF.md) · [Install on a second PC](docs/setup.md) · [How the agents interact](docs/architecture.md) · [Controls and usage](Peers.md)

@@ -5,6 +5,12 @@ title: Local Coding Desk
 
 # Local Coding Desk
 
+## Single-agent OpenCode Build
+
+For the browser workflow start with [installation](browser-testing.md) and [Smart Vision and acceptance checks](visual-validation.md). Launch OpenCode Browser.cmd before making edits. The older Peers workflow below is optional.
+
+## Peers workflow
+
 Build from a Windows PC with a private Gemma server. OpenCode runs a Tech Lead and a Developer. Agent Traffic shows their work and lets you steer a stalled request.
 
 1. [Install OpenCode, connect a server and try a disposable project](setup.md)

@@ -1,0 +1,1 @@
+{"name":"local-coding-desk-browser","private":true,"version":"1.0.0","type":"module","engines":{"node":">=22"},"scripts":{"test":"playwright test","setup":"node setup.mjs install","remove":"node setup.mjs remove"},"dependencies":{"@modelcontextprotocol/sdk":"1.32.3","@playwright/test":"1.66.1","pngjs":"7.0.0","zod":"4.6.7"}}

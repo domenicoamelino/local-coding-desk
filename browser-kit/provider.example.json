@@ -1,0 +1,16 @@
+{
+  "providers": {
+    "localdesk": {
+      "name": "Local inference",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": { "baseURL": "http://127.0.0.1:11435/v1" },
+      "models": {
+        "glm-flash-opencode:64k": {
+          "name": "GLM Flash 64K",
+          "limit": { "context": 65536, "output": 8192 },
+          "capabilities": { "tools": true, "input": ["text"], "output": ["text"] }
+        }
+      }
+    }
+  }
+}
