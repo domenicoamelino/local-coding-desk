@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "phase": "MVP.1",
+  "deployment": "none",
+  "components": [
+    {
+      "id": "server",
+      "path": "apps/server",
+      "milestone": "MVP.1",
+      "purpose": "Offline configuration and preflight"
+    },
+    {
+      "id": "developer",
+      "path": "agents/developer",
+      "milestone": "MVP.2",
+      "purpose": "Isolated OpenCode Build"
+    },
+    {
+      "id": "environments",
+      "path": "environments",
+      "milestone": "MVP.2",
+      "purpose": "Per-project runtimes"
+    },
+    {
+      "id": "web",
+      "path": "apps/web",
+      "milestone": "MVP.3",
+      "purpose": "Owner WebUI"
+    },
+    {
+      "id": "expert",
+      "path": "agents/expert",
+      "milestone": "MVP.4",
+      "purpose": "Brief and independent review"
+    },
+    {
+      "id": "controller",
+      "path": "orchestration",
+      "milestone": "MVP.4",
+      "purpose": "Workflow, approvals, retries and audit"
+    },
+    {
+      "id": "providers",
+      "path": "providers",
+      "milestone": "MVP.4",
+      "purpose": "Expert and developer adapters"
+    },
+    {
+      "id": "browser",
+      "path": "browser-kit",
+      "milestone": "MVP.5",
+      "purpose": "Existing Playwright evidence kit"
+    },
+    {
+      "id": "traffic",
+      "path": "apps/web/traffic",
+      "milestone": "MVP.5",
+      "purpose": "History, timings and reports"
+    },
+    {
+      "id": "capabilities",
+      "path": "capabilities",
+      "milestone": "MVP.6",
+      "purpose": "Versioned optional tools and settings"
+    },
+    {
+      "id": "scheduler",
+      "path": "resources",
+      "milestone": "MVP.7",
+      "purpose": "Admission and optional SMARTINI integration"
+    },
+    {
+      "id": "client",
+      "path": "apps/sync-client",
+      "milestone": "MVP.8",
+      "purpose": "Paired source delivery"
+    },
+    {
+      "id": "deployment",
+      "path": "infrastructure",
+      "milestone": "MVP.9",
+      "purpose": "Packaging, recovery and documentation"
+    }
+  ]
+}

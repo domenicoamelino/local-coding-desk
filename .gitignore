@@ -11,3 +11,12 @@ __pycache__/
 node_modules/
 *.zip
 .venv/
+
+# Private deployment files and installation snapshots
+/config/*.local.json
+/var/
+/backups/
+*.tar.gz
+*.sqlite*
+*.pem
+*.key

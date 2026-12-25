@@ -1,14 +1,22 @@
-# Local Coding Desk · OpenCode Peers
+# Local Coding Desk Â· OpenCode Peers
 
-## Single-agent OpenCode Build
+## MVP.1 · Server foundation
+
+Start with the [preflight guide](docs/mvp-foundation.md), [migration inventory](docs/mvp-audit.md) and [backup verification](docs/mvp-recovery.md). This milestone validates portable profiles offline. Remote execution, the new WebUI, paid model calls and device sync remain inactive.
+
+[Component map](architecture/components.json) · [Standalone profile](config/standalone.json) · [Shared host profile](config/um870.json)
+
+## Existing Windows tools
+
+### Single-agent OpenCode Build
 
 For the browser workflow start with [installation](docs/browser-testing.md) and [Smart Vision and acceptance checks](docs/visual-validation.md). Launch OpenCode Browser.cmd before making edits. The older Peers workflow below is optional.
 
-## Peers workflow
+### Peers workflow
 
 A Windows workstation runs OpenCode, two coding roles, a Supervisor and Agent Traffic. A separate machine runs Gemma through Ollama. A fresh clone creates a new local installation. You can move a project separately and continue from its files.
 
-**Experimental.** The Settings trial ended with invalid JavaScript and a misleading review state. Review the diff and independently verify behavior before transferring changes. [Resume the engineering work](HANDOFF.md) · [Install on a second PC](docs/setup.md) · [How the agents interact](docs/architecture.md) · [Controls and usage](Peers.md)
+**Experimental.** The Settings trial ended with invalid JavaScript and a misleading review state. Review the diff and independently verify behavior before transferring changes. [Resume the engineering work](HANDOFF.md) Â· [Install on a second PC](docs/setup.md) Â· [How the agents interact](docs/architecture.md) Â· [Controls and usage](Peers.md)
 
 ## First launch
 
@@ -42,6 +50,6 @@ flowchart LR
 
 ## Portable scope
 
-The supported client is Windows x64. Use the existing protected SMARTINI’s server or a **separate dedicated Ollama host**. Both use the same Gemma model and context. This repo has no Open WebUI plugin or SMARTINI’s server deployment dependency in dedicated mode. It includes the protected client adapter for an existing SMARTINI’s deployment.
+The supported client is Windows x64. Use the existing protected SMARTINIâ€™s server or a **separate dedicated Ollama host**. Both use the same Gemma model and context. This repo has no Open WebUI plugin or SMARTINIâ€™s server deployment dependency in dedicated mode. It includes the protected client adapter for an existing SMARTINIâ€™s deployment.
 
 Keep local settings, project copies, logs and SSH material private. They are excluded from Git. See [migration and verification](docs/setup.md#move-to-another-pc). The static [documentation site](docs/index.md) is separate from the live control page.

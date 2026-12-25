@@ -5,11 +5,17 @@ title: Local Coding Desk
 
 # Local Coding Desk
 
-## Single-agent OpenCode Build
+## MVP.1 · Server foundation
+
+Start with the [preflight guide](mvp-foundation.md), [migration inventory](mvp-audit.md) and [backup verification](mvp-recovery.md). This milestone validates portable profiles offline. Remote execution, the new WebUI, paid model calls and device sync remain inactive.
+
+## Existing Windows tools
+
+### Single-agent OpenCode Build
 
 For the browser workflow start with [installation](browser-testing.md) and [Smart Vision and acceptance checks](visual-validation.md). Launch OpenCode Browser.cmd before making edits. The older Peers workflow below is optional.
 
-## Peers workflow
+### Peers workflow
 
 Build from a Windows PC with a private Gemma server. OpenCode runs a Tech Lead and a Developer. Agent Traffic shows their work and lets you steer a stalled request.
 

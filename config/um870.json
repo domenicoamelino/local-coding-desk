@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "site": "um870",
+  "expert": {
+    "provider": "codex_interactive",
+    "model": "account-default",
+    "reasoning": "medium",
+    "max_reviews": 2
+  },
+  "developer": {
+    "provider": "ollama",
+    "model": "qwen36-opencode:128k",
+    "endpoint": "http://127.0.0.1:11435/v1",
+    "context": 131072,
+    "output": 8192
+  },
+  "resources": {
+    "integration": "smartinis",
+    "min_available_mib": 12288,
+    "heavy_slots": 1
+  },
+  "capabilities": [
+    "git",
+    "python",
+    "node",
+    "playwright",
+    "chromium",
+    "docker"
+  ],
+  "storage": {
+    "projects": "projects",
+    "workspaces": "workspaces",
+    "runs": "runs",
+    "state": "state"
+  },
+  "approvals": {
+    "plan": "owner",
+    "dependencies": "owner",
+    "preview": "owner",
+    "database": "owner",
+    "cloud_transfer": "owner",
+    "images": "owner",
+    "commit": "owner",
+    "push": "owner",
+    "sync_pairing": "owner",
+    "conflicts": "stop",
+    "host_changes": "owner",
+    "primary_checkout": "read-only"
+  }
+}
