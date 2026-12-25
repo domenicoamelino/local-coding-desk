@@ -1,12 +1,16 @@
 # Local Coding Desk
 
+## MVP.4 · Browser workspace
+
+[Open the desk and connect ChatGPT](docs/mvp-web.md). Select a registered project and Expert model, approve a local Build and review the browser results. On a configured Windows PC run **scripts/Open Desk.cmd**.
+
 ## MVP.3 · OpenAI Expert
 
 [Plan and review with ChatGPT](docs/mvp-expert.md) using an owner-operated PC and the [isolated MVP.2 server engine](docs/mvp-engine.md). Qwen handles development and browser checks. Each cloud handoff and Build requires owner action.
 
 ## MVP.1 Â· Server foundation
 
-Start with the [preflight guide](docs/mvp-foundation.md), [migration inventory](docs/mvp-audit.md) and [backup verification](docs/mvp-recovery.md). This milestone validates portable profiles offline. The WebUI, paid model calls and device sync remain inactive.
+Start with the [preflight guide](docs/mvp-foundation.md), [migration inventory](docs/mvp-audit.md) and [backup verification](docs/mvp-recovery.md). This milestone validates portable profiles offline. This offline preflight does not start the WebUI or transfer any data.
 
 [Component map](architecture/components.json) Â· [Standalone profile](config/standalone.json) Â· [Shared host profile](config/um870.json)
 

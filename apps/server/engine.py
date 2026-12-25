@@ -211,7 +211,9 @@ def prepare(job,meta):
                                  width=plan['baseline'].get('width',1280),steps=plan['assertions']))
     (req/'text').write_text(plan['prompt']+'\nEdit only '+', '.join(plan['edit'])+
         '. Use read and edit directly. No shell, external files, packages or Git. Node and Python checks are automatic. '+
-        'Use desk_playwright_validate on /project with final true and numbered check assertions for '+
+        'For desk_playwright_validate use exactly this fresh baseline (do not use index.html as the page): '+
+        json.dumps(dict(project='/project',page='/',width=plan['baseline'].get('width',1280),session='fresh',final=True))+
+        '. Use numbered check assertions for '+
         json.dumps(plan['baseline']['requirements'])+'. Use these exact steps on the fresh page: '+json.dumps(plan['assertions'])+
         '. Call desk_playwright_observe immediately with the exact returned ticket UUID and the five digits '+
         'from the FIRST image footer of the latest final call. Only one attempt per ticket. '+

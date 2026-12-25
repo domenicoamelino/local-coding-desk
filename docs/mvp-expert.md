@@ -7,6 +7,8 @@ title: MVP.3 OpenAI Expert
 
 [Documentation home](index.md) Â· [Install the Linux engine](mvp-engine.md) Â· [Profiles](mvp-foundation.md)
 
+For the browser workflow use the [MVP.4 WebUI guide](mvp-web.md). The following steps describe the optional PC-side CLI workflow.
+
 The controller on Linux prepares small JSON files. An owner runs Codex CLI on a separate signed-in PC to propose the work and later judge the test summary. The server runs one local OpenCode Build agent. No server login to OpenAI is needed. You can disconnect during Build. The next cloud decision waits for you.
 
 ## Before you start

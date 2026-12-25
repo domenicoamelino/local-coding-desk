@@ -67,7 +67,7 @@ See `architecture/components.json` for the component map and intended locations.
 | MVP.1 | Backup, migration inventory, offline profiles and provider feasibility |
 | MVP.2 | Isolated development engine on Linux with approved runtimes |
 | MVP.3 | [Owner-operated OpenAI Expert](mvp-expert.md), one developer, controller and bounded reviews |
-| MVP.4 | Authenticated WebUI, projects and approvals |
+| MVP.4 | [Authenticated WebUI, ChatGPT sign-in, projects and approvals](mvp-web.md) |
 | MVP.5 | Agent Traffic, history, timing, evidence, preview and report exports |
 | MVP.6 | Administration, versioned role editor and capabilities |
 | MVP.7 | Shared resource scheduler and optional SMARTINIÃ¢â‚¬â„¢s integration |

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Local Coding Desk</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script></head>
+<body><header><b><span>◩</span> Local Coding Desk</b><button class="ghost" id="logout" hidden>Lock desk</button></header>
+<main><p id="error" role="alert"></p><section id="locked"><h2>Private workspace</h2>Open the desk using the SSH launcher on your computer.</section>
+<div id="desk" hidden>
+<div class="intro"><div><small>WORKSPACE</small><h1>Development desk</h1></div><div class="pill">● &nbsp;Private connection</div></div>
+<section><div class="row"><div><small>EXPERT &nbsp; / &nbsp; OPENAI</small><h2 id="status">ChatGPT</h2></div><button id="connect">Sign in with ChatGPT</button></div>
+<p id="info">Uses your ChatGPT plan through OpenCode. Only individually approved text is shared.</p>
+<div id="device" hidden><p>Open the official sign-in page and enter this temporary code. Never share it in chat.</p><code id="code"></code> <a id="link" target="_blank" rel="noopener noreferrer">Continue to OpenAI ↗</a></div>
+</section>
+<div id="work"></div>
+</div></main></body></html>
