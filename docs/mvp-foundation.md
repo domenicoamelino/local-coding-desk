@@ -3,11 +3,11 @@ layout: default
 title: MVP.1 foundation and migration
 ---
 
-# Server MVP · foundation
+# Server MVP Â· foundation
 
-[Documentation home](index.md) · [Installation audit](mvp-audit.md) · [Protect and recover an installation](mvp-recovery.md)
+[Documentation home](index.md) Â· [Installation audit](mvp-audit.md) Â· [Protect and recover an installation](mvp-recovery.md)
 
-This milestone provides an offline configuration checker, a host inventory, a safe way to create an empty data layout, and role instructions. It leaves the working Windows tools available. There is no new web service, job runner, model connection or synchronization daemon yet.
+This milestone provides an offline configuration checker, a host inventory, a safe way to create an empty data layout, and role instructions. It leaves the working Windows tools available. The preflight itself does not connect to a model or launch a job.
 
 ## Run the preflight on a new computer
 
@@ -22,7 +22,7 @@ python -B apps/server/foundation.py doctor
 python -B tests/test_foundation.py
 ```
 
-3. Use `config/standalone.json` for a dedicated local Ollama host. On the shared UM870 use the guarded profile explicitly. The first example assumes a local /v1 endpoint. The second selects the existing SMARTINI’s RAM gateway. A model identifier is only a selection, never an instruction to pull or load it.
+3. Use `config/standalone.json` for a dedicated local Ollama host. On the shared UM870 use the guarded profile explicitly. The first example assumes a local /v1 endpoint. The second selects the existing SMARTINIâ€™s RAM gateway. A model identifier is only a selection, never an instruction to pull or load it.
 
 ```sh
 python -B apps/server/foundation.py doctor --config config/um870.json
@@ -46,7 +46,7 @@ Keep custom profiles outside Git. Start with a copy of the closest example. Keep
 | expert | Choose a future interactive Codex, OpenAI API or local expert adapter. The default account selection makes no paid calls. |
 | developer | One OpenCode Build role. Set its endpoint, exact model tag, context and maximum output. A compatible endpoint still needs a real tool and image compatibility test. |
 | capabilities | Inventory of requested tools. An entry does not install a tool or authorize its use. |
-| resources | One heavy workload. A proposed 12 GiB minimum must be tested before activation. SMARTINI’s retains its live policy. |
+| resources | One heavy workload. A proposed 12 GiB minimum must be tested before activation. SMARTINIâ€™s retains its live policy. |
 | storage | Four unique plain directory names below the chosen data root. |
 | approvals | Fixed owner controls. Editing a role template cannot grant rights. |
 
@@ -70,9 +70,9 @@ See `architecture/components.json` for the component map and intended locations.
 | MVP.4 | Expert, one developer, controller, cloud budgets and correction limits |
 | MVP.5 | Agent Traffic, history, timing, evidence, preview and report exports |
 | MVP.6 | Administration, versioned role editor and capabilities |
-| MVP.7 | Shared resource scheduler and optional SMARTINI’s integration |
+| MVP.7 | Shared resource scheduler and optional SMARTINIâ€™s integration |
 | MVP.8 | Paired device delivery, integrity, conflict handling and Git review |
 | MVP.9 | Packaging, backup automation and clean-host installation |
 | MVP.10 | Owner acceptance on real functional requests |
 
-The next gate is a separate decision to start MVP.2. Do not deploy from this preflight.
+For approved development jobs follow the separate [MVP.2 engine guide](mvp-engine.md).

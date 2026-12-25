@@ -1,0 +1,35 @@
+{
+  "prompt": "Implement a small button interaction. Clicking Activate should change the status from Idle to Ready. Keep the existing layout and colors. Test by clicking #go, then check #status text Ready for requirement 1 and capture #status. The only required source edit is in app.js.",
+  "files": [
+    "index.html",
+    "app.js",
+    "helpers.py"
+  ],
+  "edit": [
+    "app.js"
+  ],
+  "baseline": {
+    "requirements": [
+      "After clicking Activate the status reads Ready"
+    ]
+  },
+  "assertions": [
+    {
+      "action": "check",
+      "selector": "#status",
+      "property": "text",
+      "expected": "Idle"
+    },
+    {
+      "action": "click",
+      "selector": "#go"
+    },
+    {
+      "action": "check",
+      "selector": "#status",
+      "property": "text",
+      "expected": "Ready",
+      "requirement": 1
+    }
+  ]
+}

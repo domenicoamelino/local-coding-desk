@@ -52,7 +52,7 @@ export async function run(input,control={}){
     if(live.interrupted)throw new InvalidTest('Page changed or was blocked between calls. Start a fresh session.')
     ;({browser,ctx,page}=live)
   }else{
-  browser=await chromium.launch({channel:edge?'msedge':undefined,chromiumSandbox:true,headless:true,
+  browser=await chromium.launch({channel:edge?'msedge':undefined,chromiumSandbox:!(process.platform==='linux' && process.env.LCD_BROWSER_ISOLATION==='offline-container' && process.getuid()!==0 && fs.existsSync('/.dockerenv')),headless:true,
     args:['--disable-background-networking','--disable-extensions','--disable-sync','--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND']})
   timeout=setTimeout(()=>browser.close().catch(()=>{}),65000)
     ctx=await browser.newContext({serviceWorkers:'block',acceptDownloads:false,viewport:{width:opts.width,height:800},permissions:[]})

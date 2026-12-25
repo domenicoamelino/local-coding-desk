@@ -5,9 +5,9 @@ title: Local Coding Desk
 
 # Local Coding Desk
 
-## MVP.1 · Server foundation
+## MVP.1 Â· Server foundation
 
-Start with the [preflight guide](mvp-foundation.md), [migration inventory](mvp-audit.md) and [backup verification](mvp-recovery.md). This milestone validates portable profiles offline. Remote execution, the new WebUI, paid model calls and device sync remain inactive.
+Start with the [preflight guide](mvp-foundation.md), [migration inventory](mvp-audit.md) and [backup verification](mvp-recovery.md). This milestone validates portable profiles offline. The WebUI, paid model calls and device sync remain inactive.
 
 ## Existing Windows tools
 
