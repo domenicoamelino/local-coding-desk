@@ -1,4 +1,8 @@
-# Local Coding Desk Ã‚Â· OpenCode Peers
+# Local Coding Desk
+
+## MVP.3 · OpenAI Expert
+
+[Plan and review with ChatGPT](docs/mvp-expert.md) using an owner-operated PC and the [isolated MVP.2 server engine](docs/mvp-engine.md). Qwen handles development and browser checks. Each cloud handoff and Build requires owner action.
 
 ## MVP.1 Â· Server foundation
 

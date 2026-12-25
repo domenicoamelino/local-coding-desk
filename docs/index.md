@@ -5,6 +5,10 @@ title: Local Coding Desk
 
 # Local Coding Desk
 
+## MVP.3 · OpenAI Expert
+
+[Plan and review with ChatGPT](mvp-expert.md) using an owner-operated PC and the [isolated MVP.2 server engine](mvp-engine.md). Qwen handles development and browser checks. Each cloud handoff and Build requires owner action.
+
 ## MVP.1 Â· Server foundation
 
 Start with the [preflight guide](mvp-foundation.md), [migration inventory](mvp-audit.md) and [backup verification](mvp-recovery.md). This milestone validates portable profiles offline. The WebUI, paid model calls and device sync remain inactive.

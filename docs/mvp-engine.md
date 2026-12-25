@@ -5,9 +5,9 @@ title: MVP.2 isolated development engine
 
 # Run a coding job on a Linux server
 
-[Documentation home](index.md) · [Server preflight](mvp-foundation.md) · [Backups](mvp-recovery.md)
+[Documentation home](index.md) Â· [Server preflight](mvp-foundation.md) Â· [Backups](mvp-recovery.md)
 
-This milestone runs one local OpenCode Build agent over SSH. The laptop can disconnect after submission. The owner reviews the proposed scope and later checks the resulting files and browser evidence. There is no public listener, cloud Expert, laptop sync or automatic merge.
+This milestone runs one local OpenCode Build agent over SSH. The laptop can disconnect after submission. The owner reviews the proposed scope and later checks the resulting files and browser evidence. For optional planning and review see the [MVP.3 Expert guide](mvp-expert.md). There is no public listener, laptop sync or automatic merge.
 
 ## 1. Prepare the host
 
@@ -36,7 +36,7 @@ free -h
 
 For another host copy config/standalone.json outside the checkout. Select the ollama developer provider, a loopback HTTP endpoint ending in /v1 with an explicit port and a tool- and image-capable model with matching context and output limits. The same port must serve /api/ps. Enable git, python, node, playwright, chromium and docker in capabilities. Keep approval rules intact. Use your profile path instead of config/um870.json below.
 
-The engine allows one heavy job per LCD_HOME. It waits up to five minutes for admission, checks RAM and resident models again before each request and refuses a different resident model or context. A cold start requires 32 GiB above the profile reserve (12 GiB on UM870). This is a conservative estimate. The gateway retains final control. The engine cannot reserve RAM against another service starting later. It never evicts models or changes SMARTINI’s policy.
+The engine allows one heavy job per LCD_HOME. It waits up to five minutes for admission, checks RAM and resident models again before each request and refuses a different resident model or context. A cold start requires 32 GiB above the profile reserve (12 GiB on UM870). This is a conservative estimate. The gateway retains final control. The engine cannot reserve RAM against another service starting later. It never evicts models or changes SMARTINIâ€™s policy.
 
 ## 3. Review a proposed job
 
