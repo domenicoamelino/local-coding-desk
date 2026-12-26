@@ -5,6 +5,8 @@ title: Desk settings and storage
 
 # Configure the private Desk
 
+[MVP.6D · New change and Continue / Fix](mvp-projects.md) · Reuse a project without choosing its folder again.
+
 [Windows setup, pairing and execution monitoring](mvp-companion.md) · MVP.6C
 
 [Installation](mvp-web.md) · [Laptop walkthrough](mvp-folders.md)

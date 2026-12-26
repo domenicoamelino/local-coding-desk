@@ -5,6 +5,8 @@ title: MVP.2 isolated development engine
 
 # Run a coding job on a Linux server
 
+[MVP.6E - Expert checkpoints and token usage](mvp-expert-intervention.md)
+
 [Documentation home](index.md) Â· [Server preflight](mvp-foundation.md) Â· [Backups](mvp-recovery.md)
 
 This milestone runs one local OpenCode Build agent over SSH. The laptop can disconnect after submission. The owner reviews the proposed scope and later checks the resulting files and browser evidence. For optional planning and review see the [MVP.3 Expert guide](mvp-expert.md). There is no public listener, laptop sync or automatic merge.

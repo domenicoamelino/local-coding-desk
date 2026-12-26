@@ -146,7 +146,12 @@ def retention():
         try:
             days=get()['retention']
             if days:
+                import projects
+                last={}
+                for item in sorted(ws.records(),key=lambda x:x['created']):
+                    last[projects.pid(item)]=item['sid']
                 for i in ws.records():
+                    if last.get(projects.pid(i))==i['sid']:continue
                     if i['status']=='synced' and time.time()-i['finished']>=days*86400:
                         ws.manage(i['device'],dict(op='clean',sid=i['sid'],confirm=i['sid']))
         except Exception:continue

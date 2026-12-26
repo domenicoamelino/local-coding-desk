@@ -5,6 +5,10 @@ title: Agent Traffic and plan recovery
 
 # Monitor a request
 
+[MVP.6F - New changes, stopping and restarting](mvp-lifecycle.md)
+
+[MVP.6E - Expert checkpoints and token usage](mvp-expert-intervention.md)
+
 [Open the Desk](mvp-web.md) · [Laptop projects](mvp-folders.md) · [Settings](mvp-settings.md)
 
 1. Launch **scripts/Open Desk.cmd**. After a private service reload, close the old launcher and reopen it to establish a new browser session. Keep the same connection and laptop for pending deliveries.

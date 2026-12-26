@@ -1,5 +1,7 @@
 # Sync development changes to your laptop
 
+[MVP.6D · New change and Continue / Fix](mvp-projects.md) · Reuse a project without choosing its folder again.
+
 [Private HTTPS and Windows companion](mvp-https.md) · Open Desk without a daily SSH tunnel.
 
 For projects paired with [Choose laptop folder](mvp-folders.md). Update the Desk server and restart the matching laptop launcher together while idle. Keep the launcher open. No new service is needed. Old Build approvals never authorize early sync.

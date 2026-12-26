@@ -6,6 +6,7 @@ import shutil
 import threading
 import time
 import syncfiles as sf
+import projects as pr
 import engine as e
 
 devices={}
@@ -37,7 +38,13 @@ def device(b):
         d=devices.setdefault(key,{})
         d['seen']=time.time()
         op=b['op']
+        if op=='identify':return pr.identify(key,b['bindings'])
         if op=='poll':
+            d['projects']=b.get('projects') is True
+            extra={}
+            if d['projects']:
+                extra['identify']=[i['sid'] for i in records() if i['device']==key and not i.get('binding')]
+                extra['refresh']=d.pop('refresh',None)
             d['label']=b['label']
             d['version']=str(b.get('version','script'))[:24]
             steps=[]
@@ -54,12 +61,16 @@ def device(b):
                         continue
                     if i.get('step',{}).get('state')=='pending':
                         steps.append([i['sid'],i['step']['job']])
-            return dict(show=d.get('show'),steps=steps,configure=d.pop('configure',False),pick=d.pop('pick',False),ready=[i['sid'] for i in records() if i['device']==key and i['status']=='pending'])
+            return dict(**extra,show=d.get('show'),steps=steps,configure=d.pop('configure',False),pick=d.pop('pick',False),ready=[i['sid'] for i in records() if i['device']==key and i['status']=='pending'])
         if op=='error':
             d['error']=b['message']
             return {}
         p=meta(b['sid'])
         if op=='upload':
+            try:fields=pr.upload_fields(key,b)
+            except ValueError as exc:
+                d['error']=str(exc)
+                return dict(refused=True)
             files=sf.unpack(b['files'])
             if p.exists():
                 old=e.read(p)
@@ -71,10 +82,12 @@ def device(b):
             for name,data in files.items():sf.atomic(root/name,data)
             if e.inventory(root)!=sf.manifest(files):raise ValueError('Upload mismatch')
             update(dict(sid=b['sid'],device=key,label=b['label'][:80],created=time.time(),
-                   machine=d.get('label','PC'),trusted=b.get('trusted') is True,base=sf.manifest(files)),status='uploaded')
+                   machine=d.get('label','PC'),trusted=b.get('trusted') is True,base=sf.manifest(files),**fields),status='uploaded')
             d.pop('error',None)
             return {}
         item=e.read(p)
+        if item['device']==key and op=='origin' and item.get('origin'):
+            return dict(sid=item['origin'],base=item.get('origin_base',item['base']))
         if item['device']==key and op.startswith('step_'):return step_device(item,b)
         if item['device']!=key or item['status']!='pending':raise ValueError('Delivery unavailable')
         if op=='conflict':
@@ -159,14 +172,14 @@ def summary(key,full=False):
             if row['mine']:
                 sid,folder,when=devices.get(key,{}).get('path',(None,None,0))
                 if sid==i['sid'] and time.time()-when<60:row['folder']=folder
-                row.update(step=i.get('step'),last_sync=i.get('last_sync'))
+                row.update(pid=pr.pid(i),refresh_id=i.get('refresh_id'),step=i.get('step'),last_sync=i.get('last_sync'))
             if full:
                 row.update(bytes=size(i),folders=[str(p) for p in paths(i)])
             entries.append(row)
         disk=shutil.disk_usage(e.ROOT if e.ROOT.exists() else Path.home())
         d=devices.get(key,{})
         return dict(entries=sorted(entries,key=lambda r:-r['created']),online=time.time()-d.get('seen',0)<20,
-                    device=d.get('label'),version=d.get('version'),seen=d.get('seen'),issue=d.get('error'),free=disk.free,total=disk.total)
+                    device=d.get('label'),projects=d.get('projects'),version=d.get('version'),seen=d.get('seen'),issue=d.get('error'),free=disk.free,total=disk.total)
 
 
 def manage(key,b):
@@ -225,6 +238,7 @@ def verify_step(item,jid,digest,after):
 def schedule(item):
     if item['status']!='working' or item.get('step',{}).get('state') in ('pending','conflict'):return
     home=e.ROOT/'expert'/item['flow']
+    if (home/'frozen.json').exists() or (home/'stopping').exists():return
     grants=e.read(home/'web.json').get('step_grants',{})
     for jid,digest in grants.items():
         if jid in item.get('completed',[]):continue

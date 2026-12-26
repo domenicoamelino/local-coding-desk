@@ -5,6 +5,8 @@ title: Start from a laptop folder
 
 # Start from an empty or existing folder
 
+[MVP.6D · New change and Continue / Fix](mvp-projects.md) · Reuse a project without choosing its folder again.
+
 [Setup and sign-in](mvp-web.md) · [Settings](mvp-settings.md)
 
 Use the same Desk revision on both computers. Install Python 3.12+ with Tk and OpenSSH on the laptop. Verify the SSH host key and configure key authentication first. On Windows, run `python -m tkinter` to check the native dialog support.
@@ -14,7 +16,7 @@ Use the same Desk revision on both computers. Install Python 3.12+ with Tk and O
 3. Check the folder label and file count in the project selector. For a first exercise try “Create index.html with a visible Hello Desk heading, inline CSS and no external dependencies.” Leave redesign off to preserve an existing site’s appearance.
 4. Preview the text destined for the Expert. Approve planning only after checking filenames and the request for sensitive details. Review the proposed creations, edits, deletions and browser checks. Reject unexpected scope. A blank site can start with a temporary HTML scaffold on the server.
 5. Approve the Build, including local images if needed. Choose [development sync](mvp-sync.md) for early copies or select return after acceptance for verified delivery. Monitor the stages, open the test results and prepare the review locally. Approve the compact review separately. A proposed correction requires a new Build approval.
-6. Choose **Accept changes and sync** yourself or use the Expert review path. After authorizing delivery, wait for **synced** in Storage. Open the delivered page locally and review the diff. Git remains under your control. Choose a fresh snapshot for the next change.
+6. Choose **Accept changes and sync** yourself or use the Expert review path. After authorizing delivery, wait for **synced** in Storage. Open the delivered page locally and review the diff. Git remains under your control. Use **+ New change** under the project and confirm the refreshed snapshot.
 
 ## What travels
 

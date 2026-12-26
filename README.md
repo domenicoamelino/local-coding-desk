@@ -1,5 +1,11 @@
 # Local Coding Desk
 
+[MVP.6F - New changes, stopping and restarting](docs/mvp-lifecycle.md)
+
+[MVP.6E - Expert checkpoints and token usage](docs/mvp-expert-intervention.md)
+
+[MVP.6D · New change and Continue / Fix](docs/mvp-projects.md) · Reuse a project without choosing its folder again.
+
 [Windows setup, pairing and execution monitoring](docs/mvp-companion.md) · MVP.6C
 
 [Private HTTPS and Windows companion](docs/mvp-https.md) · Open Desk without a daily SSH tunnel.

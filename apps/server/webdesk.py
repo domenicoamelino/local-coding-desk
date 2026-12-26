@@ -15,8 +15,11 @@ HERE=Path(__file__).resolve().parent
 PORT=18746
 HOST=f'127.0.0.1:{PORT}'
 import workspace as ws
+import projects as pr
 import desk_tail
 import owner
+import intervention
+import lifecycle
 import administration as admin
 sessions={}
 paired={}
@@ -107,8 +110,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         if not self.valid():return self.send({},403)
-        if self.path in ('/','/app.js','/traffic.js','/app.css','/preferences.js'):
-            kind={'/':'text/html','/app.js':'text/javascript','/traffic.js':'text/javascript','/preferences.js':'text/javascript','/app.css':'text/css'}[self.path]
+        if self.path in ('/','/advice.js','/app.js','/projects.js','/traffic.js','/app.css','/preferences.js'):
+            kind={'/':'text/html','/advice.js':'text/javascript','/app.js':'text/javascript','/projects.js':'text/javascript','/traffic.js':'text/javascript','/preferences.js':'text/javascript','/app.css':'text/css'}[self.path]
             return self.send((HERE/'web'/(self.path[1:] or 'index.html')).read_bytes(),kind=kind)
         if not self.user():return self.send({},401)
         key=paired.get(self.user(),'')
@@ -134,7 +137,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path=='/state':
             prefs=admin.get() if (HOME/'folder-profile.json').exists() else {}
             return self.send(dict(account=account.state,copies=dict(ws.summary(key),registered=bool(key),installer=bool(self.tail and (HOME/'DeskSetup.exe').is_file())),preferred=prefs.get('expert'),
-                                  developer=prefs.get('developer'),name=prefs.get('name'),**overview()))
+                                  developer=prefs.get('developer'),name=prefs.get('name'),**overview(key)))
         if self.path=='/settings':return self.send(admin.settings())
         if self.path=='/resources':return self.send(admin.health(light=True))
         if self.path=='/health':return self.send(admin.health())
@@ -176,6 +179,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if key not in ws.devices:raise ValueError('Connect the companion first')
                 ws.devices[key]['configure']=True
                 return self.send({})
+            if self.path=='/lifecycle':return self.send(lifecycle.handle(key,body,guard,details,action))
+            if self.path=='/diagnostic':
+                return self.send(intervention.dispatch(key,body,guard,account,admin))
+            if self.path=='/project':
+                with guard:return self.send(pr.manage(key,body,catalog()))
             if self.path=='/pick':return self.send(ws.pick(key))
             if self.path=='/manage':
                 with guard:return self.send(ws.manage(key,body))
@@ -185,6 +193,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 paired.pop(session,None)
             elif self.path=='/connect':account.begin()
             elif self.path=='/disconnect':account.disconnect()
+            elif self.path=='/new':
+                with guard:return self.send(action(self.path,body,key))
             elif self.path in ('/owner','/build'):
                 kind=body.get('decision') if self.path=='/owner' else 'build'
                 if kind not in ('accept','reject','review','change','build'):kind='unknown'
@@ -295,6 +305,9 @@ def details(home):
         item['preview']=preview(home,flow)
         item['sent']=(home/(flow['packet']+'.sent')).exists()
         item['reply']=(home/(flow['packet']+'.reply.json')).exists()
+        if item['reply']:
+            raw=e.read(home/('corrected.json' if item['repair'].get('corrected') else flow['packet']+'.reply.json'))
+            item['unimported']=dict(usage=raw.get('usage',{}),seconds=raw.get('seconds',0))
     if flow['runs']:
         job=e.locate(flow['runs'][-1])
         meta=e.read(job/'proposal.json')
@@ -319,6 +332,14 @@ def details(home):
                 except (ValueError,OSError,KeyError):pass
             if report.get('status')=='blocked':item['failure']=traffic.diagnosis(job,item.get('events',[]))
             item['report']={k:report[k] for k in ('status','files','tests','receipt','duration') if k in report}
+        if item['approved']:
+            item['diagnostic']=intervention.status(job,item.get('events',[]),item.get('report'))
+        earlier=[]
+        for jid in flow['runs'][:-1]:
+            for kind in (intervention.LIVE,intervention.FINAL):
+                path=intervention.file(e.locate(jid),kind,'json')
+                if path.exists():earlier.append(dict(job=jid,kind=kind,**e.read(path)))
+        item['earlierAdvice']=earlier
     if item.get('sid'):
         item['ownerResult']=flow.get('owner_result')
         try:item['ownerChoice']=owner.candidate(home,flow)
@@ -326,15 +347,21 @@ def details(home):
         if item.get('job'):
             try:item['fileCounts']=file_counts(home,item)
             except (OSError,ValueError):item['fileCounts']={}
+    item['lifecycle']=lifecycle.describe(home,item)
     return item
 
 
-def overview():
+def overview(key=''):
     projects={name:dict(starter=p.get('starter',False),revision=p.get('revision'),files=e.read(Path(p['spec']))['edit'],goal=e.read(Path(p['spec']))['prompt'],
                         developer=e.foundation.load(Path(p['cfg']))['developer']['model'])
               for name,p in catalog().items()}
     homes=sorted((HOME/'flows').glob('*'),key=lambda p:p.stat().st_mtime,reverse=True)
-    return dict(projects=projects,models=account.MODELS,flows=[details(e.ROOT/'expert'/p.name) for p in homes[:40]])
+    flows=[]
+    for p in homes:
+        try:flows.append(details(e.ROOT/'expert'/p.name))
+        except FileNotFoundError:
+            if p.exists():raise
+    return dict(projects=projects,models=account.MODELS,flows=flows,library=pr.catalog(key,flows,projects))
 
 
 def require_build_intent(item,b):
@@ -381,9 +408,11 @@ def action(path,b,key=''):
         if not isinstance(limits,list) or not set(limits)<={'create','modify','delete','images','fallback','cloud','build','node','python','playwright','docker'}:raise ValueError('Invalid project permissions')
         cfg['expert']['model']=b['model']
         spec=dict(redesign=b.get('redesign') is True) if sid else e.read(Path(p['spec']))
-        spec['prompt']=b['goal'].strip()
+        ident=pr.pid(copy) if sid else pr.registered(b['project'])
+        if b.get('pid',ident)!=ident:raise ValueError('Project mismatch')
+        spec['prompt'],thread=pr.brief(ident,b,limits)
         if not sid:e.check_plan(spec)
-        elif not 1<=len(spec['prompt'])<=1600:raise ValueError('Provide a short goal')
+
         with tempfile.TemporaryDirectory(dir=HOME) as d:
             config=Path(d)/'profile.json'
             contract=Path(d)/'plan.json'
@@ -398,7 +427,8 @@ def action(path,b,key=''):
                 copy=ws.selected(key,sid)
                 if copy['status']!='uploaded':raise ValueError('Snapshot is busy')
                 ws.update(copy,status='working',flow=name)
-        e.save(home/'web.json',dict(roles=prefs['roles'],disabled=limits,sid=sid,project=copy['label'] if sid else b['project'],trusted=p['trusted'],created=time.time(),
+        pr.save(ident,model=b['model'],developer=cfg['developer']['model'],disabled=limits)
+        e.save(home/'web.json',dict(request=b['goal'].strip(),thread=thread or name,parent=b.get('parent'),roles=prefs['roles'],disabled=limits,sid=sid,project=copy['label'] if sid else b['project'],trusted=p['trusted'],created=time.time(),
                                   model=b['model'],developer=cfg['developer']['model']))
         (HOME/'flows').mkdir(exist_ok=True)
         (HOME/'flows'/name).touch()
@@ -407,6 +437,7 @@ def action(path,b,key=''):
     if not e.JOB.fullmatch(name) or not (HOME/'flows'/name).is_file():raise ValueError('Unknown flow')
     home=e.ROOT/'expert'/name
     with guard:
+        lifecycle.check(home)
         f=e.read(home/'state.json')
         item=details(home)
         if item.get('sid'):
@@ -470,6 +501,7 @@ def action(path,b,key=''):
             repair=traffic.diagnose(home,f)
             if repair.get('corrected'):reply=home/'corrected.json'
             elif repair:raise ValueError(repair['problem'])
+            lifecycle.check(home)
             call('controller','apply',name,reply)
             ws.finish(home,e.read(home/'state.json'))
         elif item['phase']=='owner_approval' and b['digest']==f['digest']:
@@ -509,6 +541,7 @@ def action(path,b,key=''):
                     if b.get('stepSync') is True:grants[item['job']]=f['digest']
                     info['return_job']=item['job'] if b.get('sync') is True else None
                     e.save(home/'web.json',info)
+                lifecycle.check(home)
                 call('engine','approve',item['job'],f['digest'],*flags)
             elif path=='/more-evidence' and not item['approved'] and len(f['runs'])>=2:
                 import fcntl
@@ -547,7 +580,7 @@ def action(path,b,key=''):
                     permit('playwright','docker','node')
                 call('controller','collect',name,*(['--geometry'] if b.get('geometry') is True else []))
             elif path=='/stop' and item['approved'] and not item.get('report'):
-                call('engine','stop',item['job'])
+                raise ValueError('Refresh and confirm Stop for this change')
             else:raise ValueError('Action unavailable')
         else:raise ValueError('Approval state changed')
     return {}

@@ -5,6 +5,8 @@ title: Windows companion and execution monitoring
 
 # Connect a Windows laptop
 
+[MVP.6D · New change and Continue / Fix](mvp-projects.md) · Reuse a project without choosing its folder again.
+
 The web application runs on the server. The optional companion handles the native Windows folder picker and approved file transfers. Server projects can run without the companion. Choose **Workspace** to skip setup.
 
 ## First connection

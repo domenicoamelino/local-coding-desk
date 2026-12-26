@@ -113,6 +113,31 @@ def ask(text,model,phase,effort='medium'):
     args=box('run','--agent','plan','--format','json','--title','Desk decision','--model','openai/'+model+'#'+effort)
     args.insert(2,'-i')
     args[args.index(e.IMAGE):args.index(e.IMAGE)]=['-e','OPENCODE_CONFIG_CONTENT='+json.dumps(conf)]
-    proc=sp.run(args,input=text.encode(),capture_output=True,timeout=170)
+    import traffic
+    name=getattr(traffic.local,'flow',None)
+    if name:
+        import lifecycle
+        home=e.ROOT/'expert'/name
+        lifecycle.check(home)
+        cid=home/('expert-'+secrets.token_hex(8)+'.cid')
+        args[2:2]=['--cidfile',str(cid)]
+        with sp.Popen(args,stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.PIPE) as child:
+            start=time.monotonic()
+            payload=text.encode()
+            while True:
+                try:
+                    out,err=child.communicate(payload,timeout=0.4)
+                    proc=sp.CompletedProcess(args,child.returncode,out,err)
+                    break
+                except sp.TimeoutExpired:
+                    payload=None
+                    if (home/'stopping').exists() or time.monotonic()-start>170:
+                        ident=cid.read_text().strip() if cid.exists() else ''
+                        if re.fullmatch('[a-f0-9]{64}',ident):
+                            sp.run(['docker','stop','-t','1',ident],capture_output=True,timeout=12)
+                        if time.monotonic()-start>175:child.kill()
+        cid.unlink(missing_ok=True)
+        lifecycle.check(home)
+    else:proc=sp.run(args,input=text.encode(),capture_output=True,timeout=170)
     if proc.returncode:raise ValueError('OpenCode did not finish. Check account and model.')
     return parse_result(proc.stdout,phase)

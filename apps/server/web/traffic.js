@@ -2,7 +2,7 @@ function trafficPanel(s,f,copy,stage){
  const seconds=n=>n==null?'Pending':Math.round(n*10)/10+' s'
  const attempts=f.attempts||[]
  const messages=f.messages||[]
- const expert=messages.reduce((a,m)=>a+(m.seconds||0),0)+(f.recovery?.seconds||f.repair?.seconds||0)
+ const tokens=expertUsage(f),expert=tokens.seconds
  const duration=attempts.reduce((a,m)=>a+(m.duration||0),0)
  const startedAt=f.events?.find(x=>x.stage==='start')?.time
  const elapsed=startedAt&&!f.report&&f.approved?Math.max(0,Date.now()/1000-startedAt):0
@@ -15,7 +15,13 @@ function trafficPanel(s,f,copy,stage){
  for(const [label,value] of [['Current state',status.replaceAll('_',' ')],['Expert time',seconds(expert)],['Total job time',seconds(duration+elapsed)],['Build attempts',attempts.filter(x=>x.status!=='awaiting approval').length]]){
   const card=el('div',null,grid,'stat')
   el('small',label,card);el('strong',value,card)
+  if(label==='Expert time'){
+   const n=x=>x.toLocaleString()
+   el('div',n(tokens.total)+' OpenAI tokens'+(tokens.missing?' · partial':''),card,'expertTokens')
+   el('small',n(tokens.input)+' input · '+n(tokens.output)+' output',card)
+  }
  }
+ if(!['frozen','stopping'].includes(f.lifecycle?.state))advicePanel(s,f)
  if(newest)el('p','Last event · '+newest.stage+' · '+new Date(newest.time*1000).toLocaleString(),s)
  if(f.recovery)el('p','Recovered · '+f.recovery.source+' · '+f.recovery.reason,s)
  const rows=el('details',null,s)
@@ -34,7 +40,7 @@ function trafficPanel(s,f,copy,stage){
    }
  }
  const report={request:f.id,project:f.project,goal:f.goal,created:new Date(f.created*1000),status,
-   expert:f.model,developer:f.developer,expertSeconds:expert,finishedJobSeconds:duration,
+   expert:f.model,developer:f.developer,expertSeconds:expert,expertUsage:tokens,expertAssessments:[...(f.earlierAdvice||[]),...(f.diagnostic?.history||[])],finishedJobSeconds:duration,
    attempts,decisions:messages,clarifications:f.answers,recovery:f.recovery,issue:f.failure||f.repair?.problem,events,
    checks:f.report,evidence:f.evidence,geometry:f.geometry,transfer:copy?.status}
  const bar=el('div',null,s,'exportBar')
@@ -89,6 +95,8 @@ function progress(f){
  else if(f.phase!=='plan'){who='Stopped · '+f.phase;mode='failed'}
  if(f.ownerChoice&&!f.ownerChoice.draft&&f.phase==='owner_approval'){who=f.ownerChoice.passed?'Checks passed · choose how to finish':'Checks incomplete · owner decision required'}
  if(f.ownerChoice?.draft){i=4;mode='waiting';who='Owner decision · previous Build complete, proposed Build not started'}
+ if(f.diagnostic?.mode==='timeout'){i=2;mode='failed';who='Developer timed out · verification incomplete'+(f.phase==='accepted_unverified'?' · accepted unverified':'')}
+ if(['frozen','stopping'].includes(f.lifecycle?.state)){mode='waiting';who=f.lifecycle.state==='frozen'?'Frozen · saved work retained':'Stopping · waiting for worker exit'}
  return {steps,i,who,mode}
 }
 function displayLive(s,f){
@@ -141,6 +149,9 @@ function displayLive(s,f){
    if(!host.isConnected||!r)return
    const age=t=>Math.max(0,Math.floor((r.now||Date.now()/1000)-t))+'s'
    label.textContent=r.work?r.work[0]+' · '+age(r.work[1]):who
+   if(!r.work&&f.diagnostic?.mode==='intervention'&&!f.diagnostic.used&&(f.diagnostic.due||f.diagnostic.metrics.signal)){
+     label.textContent+=' · Expert help available below'
+   }
    label.className='who '+(r.work?'active':mode)
 
    if(i<steps.length)row.children[i].className=r.work?'active':mode
@@ -154,6 +165,8 @@ function displayLive(s,f){
    const clocks=['Requests '+count]
    if(start&&!ended&&r.jobLimit)clocks.push('Job left '+left(start,r.jobLimit))
    if(developing&&r.developerLimit)clocks.push('Developer left '+left(developer,r.developerLimit))
+   if(developing&&f.diagnostic?.mode==='intervention'&&!f.diagnostic.used&&!f.diagnostic.due&&r.now)
+     clocks.push('Expert checkpoint in '+left(developer,f.diagnostic.checkpoint_seconds))
    budget.textContent=clocks.join(' · ')
    warning.textContent=developing&&r.repeats>=5?'Possible loop · '+r.repeats+' identical tool calls. Work continues.':''
    resources(r,count,usage?.usage.prompt_tokens||'—',rate)

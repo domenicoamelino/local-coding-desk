@@ -64,6 +64,7 @@ $('closeDialog').onclick=()=>modal.close()
 $('filter').oninput=()=>tree(current)
 let treeKey=''
 function tree(data){
+ if(data.library)return projectTree(data)
  const q=$('filter').value.toLowerCase()
  const items=data.flows.filter(f=>[f.project,f.goal,f.id].join(' ').toLowerCase().includes(q))
  const key=JSON.stringify([active,q,items.map(f=>[f.id,f.phase,f.approved,f.report?.status,f.fileCounts,f.job])])
@@ -286,7 +287,7 @@ function create(data){
  let copyKey=''
  updateFolders=(d)=>{
    const copies=d.copies
-   device.textContent=(copies.online?copies.device+' connected':'Open the desktop launcher for laptop folders')+' · '+(copies.issue||'Use a fresh snapshot for each request.')
+   device.textContent=(copies.online?copies.device+' connected':'Open the desktop launcher for laptop folders')+' · '+(copies.issue||'Choose a new folder here or use + New change under an existing project.')
    pick.disabled=!copies.online
    const pending=copies.entries.filter(x=>x.mine&&x.status==='uploaded')
    const next=JSON.stringify(pending)
@@ -345,11 +346,27 @@ function create(data){
 function render(data){
  if(!panel)create(data)
  updateFolders(data)
- const f=data.flows.find(x=>x.id===active)||data.flows[0]
+ const drafting=active==='draft:'+focusProject&&data.library?.[focusProject]
+ const f=drafting?null:data.flows.find(x=>x.id===active)||(data.library&&focusProject&&focusRun===''?data.flows.find(x=>x.pid===focusProject):data.flows[0])
+ if(data.library){
+   if(f&&focusRun!==f.id){focusRun=f.id;focusProject=f.pid}
+   composer(data,f)
+ }
+ if(drafting){
+   tree(data);modelBar(data,null)
+   if(prior!==active){
+     prior=active;panel.replaceChildren();panel.scrollTop=0
+     const blank=el('section',null,panel,'blankChange')
+     el('h2','New change · '+drafting.name,blank)
+     el('p','Separate request · No previous task selected. Existing changes stay in history.',blank)
+     el('p','Describe your change below. If prompted, refresh the folder and confirm the upload on your laptop. Then choose Preview request.',blank)
+   }
+   return
+ }
  if(active!==f?.id)panel.scrollTop=0
  active=f?.id
  tree(data);modelBar(data,f)
- if(!f){if(prior)panel.replaceChildren();if(!panel.children.length){const empty=el('section',null,panel);el('h2','Start a project',empty);button(empty,'Choose a folder or starter',()=>modal.showModal())}prior='';return}
+ if(!f){if(prior)panel.replaceChildren();if(!panel.children.length){const empty=el('section',null,panel);el('h2',data.library?.[focusProject]?.name||'Start a project',empty);button(empty,'Choose a folder or starter',()=>modal.showModal())}prior='';return}
  active=f.id
  const copy=data.copies.entries.find(x=>x.sid===f.sid)
  const key=JSON.stringify([f,f.expires*1000<Date.now(),copy,data.account.status,data.flows.length])
@@ -377,16 +394,18 @@ function render(data){
  }}
  list.onchange=()=>{active=data.flows[list.selectedIndex].id;render(data)}
  el('h2',f.project,s)
+ if(f.lifecycle)changeControls(s,f)
  const goal=el('details',null,s,'goal');el('summary',f.goal?.slice(0,115)||'Request',goal);el('p',f.goal,goal)
  const stage=f.ownerChoice?'Your decision':f.phase==='owner_approval'?(f.report?f.report.status:f.approved?'running':'awaiting approval'):f.phase
- trafficPanel(s,f,copy,stage)
+ trafficPanel(s,f,copy,['frozen','stopping'].includes(f.lifecycle?.state)?f.lifecycle.state:stage)
+ if(['frozen','stopping'].includes(f.lifecycle?.state))return
  const attempt=f.attempts?.find(x=>x.id===f.ownerChoice?.job)||f.attempts?.at(-1)
  if(attempt?.pictures?.length)previewAttempt(s,f,attempt)
  if(copy){
    const box=el('details',null,s);box.open=!!copy.issue||!!copy.step?.issue
    const step=copy.step
    const pending=['pending','conflict'].includes(step?.state)
-   const syncState=copy.status==='working'&&step?.job===f.job?step.state:copy.status
+   const syncState=copy.status==='working'&&f.job&&step?.job===f.job?step.state:copy.status
    el('summary','Laptop sync · '+syncState,box)
    if(f.ownerResult){
      const result=el('p',f.ownerResult.decision==='reject'?'Rejected · no new delivery':'Accepted '+f.ownerResult.job+' · Laptop sync '+syncState,s,'receipt')
@@ -498,7 +517,7 @@ function render(data){
        return send('/build',{intent:'start-build',job:f.job,insteadOf:f.ownerChoice?.proof,images:images.checked,stepSync:early?.checked===true,sync:sync?.checked===true,container:alt?.checked===true})
      })
    }else if(!f.report){
-     button(s,'Stop job',async()=>{if(confirm('Stop this local Build?'))await send('/stop')},'secondary')
+     if(!f.lifecycle)button(s,'Stop job',async()=>{if(confirm('Stop this local Build?'))await send('/stop')},'secondary')
    }else{
      if(!f.ownerChoice&&f.report.status!=='owner_review')button(s,'Retry from original source (excludes partial edits)',()=>send('/retry'),'secondary')
      if(['blocked','interrupted'].includes(f.report.status)){
@@ -517,4 +536,4 @@ function render(data){
 const ticket=location.hash.slice(1)
 history.replaceState(null,'','/')
 run(async()=>{if(ticket&&!secureDesk)await api('/unlock',{ticket});await refresh()}).finally(()=>{if(secureDesk)$('tailLogin').disabled=false})
-setInterval(()=>{if(!busy&&current)refresh().catch(()=>{$('error').textContent='Connection lost. Check the Desk and private network.'})},2500)
+setInterval(()=>{if(current&&(!busy||document.querySelector('.changeControls')))refresh().catch(()=>{$('error').textContent='Connection lost. Check the Desk and private network.'})},2500)

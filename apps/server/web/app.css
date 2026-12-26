@@ -169,3 +169,41 @@ article p{white-space:pre-wrap}
 .deskWarning:empty{display:none}
 #pairSetup input{width:100%;font-family:monospace}
 #companionStatus{padding:10px;border-left:3px solid #fb5b22;background:var(--rail)}
+
+#work:has(#composer:not([hidden])){grid-template-rows:38px minmax(0,1fr) auto}
+#composer{padding:10px 24px 14px;border-top:1px solid var(--line);background:var(--rail)}
+#composer .row{justify-content:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:7px}
+#composer .row button{margin-left:auto}
+#composer select,#composer button{margin-block:0;min-height:30px}
+#composer textarea{min-height:48px;max-height:22vh;resize:vertical;margin:0;width:100%;padding:10px}
+.writeLine{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+#tree .projectActions{display:flex;align-items:center}
+#tree .projectActions button:first-child{color:var(--fg);font-weight:bold}
+#tree .projectActions button:last-child{width:auto;margin-left:auto}
+#tree .change{padding-left:12px;border-left:1px solid var(--edge)}
+#tree .change summary{font-weight:500;line-height:1.35;font-size:12px}
+#tree .change button{padding-left:8px;display:grid;overflow-wrap:anywhere}
+#tree .change .chosen{background:var(--hover);box-shadow:inset 2px 0 var(--accent)}
+.projectDialog{width:min(600px,95vw);max-height:85vh;background:var(--rail);border:1px solid var(--line);padding:20px}
+.projectDialog::backdrop{background:#12121255}
+.projectDialog textarea,.projectDialog select{width:100%;margin:7px 0}
+.projectDialog details label{display:inline-flex;margin:5px;align-items:center;gap:4px}
+.projectDialog button{margin:5px}
+@media(max-width:700px){#composer{padding:6px}#composer .row{gap:4px}.writeLine{grid-template-columns:1fr}#composer .row strong{display:none}}
+
+.expertTokens{font:600 13px var(--mono);margin:7px 0 3px}
+.adviceBox{border:1px solid var(--edge);border-left:4px solid var(--line);padding:12px 16px;margin:12px 0;background:var(--surface)}
+.adviceBox h3{margin:0 0 8px}
+.adviceBox small{display:block;margin:10px 0}
+.adviceBox.attention{border-left-color:var(--accent);background:#fff1df}
+.expertDialog pre{max-height:38vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.changeControls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.changeControls button,#tree .change button.stopChange{width:auto;padding:5px 10px;font-size:12px}
+.changeControls .stopChange,#tree .change button.stopChange{background:#a22d12;color:#fff;border:1px solid #762309;font-weight:bold}
+#tree .change button.stopChange{margin:0 0 7px 8px}
+#tree .hotChange>summary,#tree button.hotRun,.changeControls .hotRun{background:#ffe5cf;color:#622400;border-left:3px solid #e65300}
+.hotRun:before{content:'';display:inline-block;background:#df4900;width:8px;height:8px;border-radius:50%;margin:0 7px}
+.changeClock{font:12px monospace;margin-left:6px}
+@media(prefers-reduced-motion:no-preference){.hotRun:before{animation:runPulse 1.4s infinite}}
+@keyframes runPulse{50%{box-shadow:0 0 0 5px #ef580040}}

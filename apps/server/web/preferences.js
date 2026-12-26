@@ -103,7 +103,7 @@ async function loadPanel(name){
      if(!w.mine)continue
      const manage=async op=>{await api('/manage',{op,sid:w.sid,confirm:w.sid});await loadPanel(name)}
      if(['synced','uploaded','discarded'].includes(w.status))button(a,'Delete server copy',async()=>{
-       if(confirm('Permanently remove '+bytes(w.bytes)+' for '+w.label+' on the server?'))await manage('clean')
+       if(confirm('Permanently remove '+bytes(w.bytes)+' for '+w.label+' · '+w.sid+' and its run history on the server?'))await manage('clean')
      },'secondary')
      if(w.status==='working')button(a,'Discard unfinished request',async()=>{
        if(confirm('Abandon this unfinished request? Active and validated jobs are protected.'))await manage('discard')
@@ -113,17 +113,18 @@ async function loadPanel(name){
  }else if(name===pages[7]){
    if(secureDesk)companionPanel(view)
    else line(view,'Companion',current.copies.online?'Connected':'Offline')
-   note('Choose a fresh snapshot in the workspace for each change. Only the original device receives approved files. Resolve conflicting edits locally before retrying from Storage.')
+   note('Use + New change to refresh an authorized folder. Only the original device receives approved files. Resolve conflicting edits locally before retrying from Storage.')
    for(const w of current.copies.entries)line(view,w.machine+' · '+w.label,w.status)
  }else{
-   const counts=current.flows.flatMap(f=>f.messages)
-   const sum=k=>counts.reduce((s,m)=>s+(m.usage[k]||0),0)
+   const counts=current.flows.map(expertUsage)
+   const sum=k=>counts.reduce((s,m)=>s+m[k],0)
    const cards=el('div',null,view,'cards')
    stats(cards,'Available RAM',bytes(health.available*1048576))
    stats(cards,'GPU busy',health.gpu==null?'Unknown':health.gpu+'%')
    stats(cards,'1 min load',health.load+' / '+health.cpu+' CPUs')
-   stats(cards,'Expert calls',counts.length)
-   line(view,'Reported input / output',sum('input_tokens')+' / '+sum('output_tokens'))
+   stats(cards,'Expert calls',sum('calls'))
+   stats(cards,'OpenAI tokens',sum('total').toLocaleString())
+   line(view,'Reported input / output',sum('input')+' / '+sum('output'))
    line(view,'Local requests',current.flows.reduce((s,f)=>s+(f.events||[]).filter(x=>x.stage==='inference').length,0))
    note('Usage covers displayed web flows and the most recent local attempt per flow. Counts exclude failed transfers and are not subscription balances.')
    for(const m of health.resident)line(view,m.name,m.context+' context')

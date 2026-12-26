@@ -231,6 +231,73 @@ class Laptop(unittest.TestCase):
         self.assertEqual(result['new.css'],[1,0])
         self.assertEqual(result['assets/app.js'],[1,1])
 
+    def test_persistent_project(self):
+        import projects as pr
+        first=self.seed()
+        old=ws.selected(self.key,first)
+        old.pop('binding')
+        old.pop('project_id')
+        sf.save(ws.meta(first),old)
+        self.client.tick()
+        new=ws.selected(self.key,first)
+        ident=pr.pid(new)
+        self.assertIn('binding',new)
+        other=self.d/'other'/'folder'
+        other.mkdir(parents=True)
+        other_id=self.client.stage(other,{})
+        self.assertNotEqual(pr.pid(ws.selected(self.key,other_id)),ident)
+        ws.update(new,status='synced')
+        request=dict(pid=ident,sid=first,op='refresh')
+        with self.assertRaises(ValueError):pr.manage('wrong',request,{})
+        result=pr.manage(self.key,request,{})
+        sf.atomic(self.pc/'assets/app.js',b'local edit')
+        with patch.object(companion,'confirm_refresh',return_value=True):
+            self.client.tick()
+        project=pr.catalog(self.key,[],{})[ident]
+        sid=project['sid']
+        self.assertNotEqual(sid,first)
+        self.assertEqual(ws.selected(self.key,sid)['refresh_id'],result['request'])
+        self.assertEqual((ws.meta(first).parent/'source/assets/app.js').read_bytes(),b'initial')
+        self.assertEqual((ws.meta(sid).parent/'source/assets/app.js').read_bytes(),b'local edit')
+        with self.assertRaises(ValueError):pr.manage(self.key,request,{})
+        pr.manage(self.key,dict(request,sid=sid),{})
+        with patch.object(companion,'confirm_refresh',return_value=False):self.client.tick()
+        self.assertEqual(pr.catalog(self.key,[],{})[ident]['sid'],sid)
+        self.assertIn('cancelled',ws.summary(self.key)['issue'])
+
+    def test_thread(self):
+        import projects as pr
+        self.setup_step()
+        ident=pr.pid(self.pair())
+        flag=w.HOME/'flows'/self.h.name
+        flag.parent.mkdir(parents=True,exist_ok=True)
+        flag.touch()
+        sf.save(self.h/'state.json',dict(spec=dict(prompt='old'),phase='accepted_unverified',runs=[]))
+        sf.save(self.h/'web.json',dict(sid=self.sid))
+        body=dict(goal='follow up',parent=self.h.name)
+        pr.save(ident,memory='Keep contrast',disabled=['delete'])
+        with self.assertRaises(ValueError):pr.brief(ident,body,[])
+        with self.assertRaises(ValueError):pr.brief('1'*24,body,[])
+        prompt,thread=pr.brief(ident,body,['delete'])
+        self.assertEqual(thread,self.h.name)
+        self.assertIn('Keep contrast',prompt)
+        self.assertIn('accepted_unverified',prompt)
+        pr.save(ident,archived=True)
+        with self.assertRaises(ValueError):pr.brief(ident,body,['delete'])
+
+    def test_offline_snapshot(self):
+        import projects as pr
+        self.setup_step()
+        i=self.pair()
+        with self.assertRaises(ValueError):pr.offline(i,self.key)
+        root=e.locate('a'*12)/'project'
+        after=e.inventory(root)
+        ws.update(i,status='synced',accepted_job='a'*12,after=after)
+        sid=pr.offline(i,self.key)['sid']
+        self.assertEqual(e.inventory(ws.meta(sid).parent/'source'),after)
+        with self.assertRaises(ValueError):self.client.deliver(sid)
+        self.assertEqual(sf.scan(self.pc)[0],self.before)
+
     def test_roundtrip(self):
         sid=self.seed()
         data=ws.selected(self.key,sid)

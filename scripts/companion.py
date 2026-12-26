@@ -28,6 +28,20 @@ def picker():
     finally:ui.destroy()
 
 
+def confirm_refresh(root,files,old):
+    import tkinter as tk
+    from tkinter import messagebox
+    ui=tk.Tk()
+    ui.withdraw()
+    try:
+        now=sf.manifest(files)
+        changed=sorted(n for n in set(now)|set(old) if now.get(n)!=old.get(n))
+        return messagebox.askyesno('Refresh project snapshot',
+            f'{root}\nUpload {len(files)} source files to Desk? {len(changed)} changed since the selected version.\n'+
+            ', '.join(changed[:12])+'\nExisting runs are preserved. No files will be overwritten here.',parent=ui)
+    finally:ui.destroy()
+
+
 class Client:
     def __init__(self,home,origin=None):
         self.origin=origin or 'http://127.0.0.1:18746'
@@ -54,14 +68,37 @@ class Client:
             return json.loads(res.read(13000000))
         finally:conn.close()
 
-    def stage(self,root,files,trusted=False):
+    def binding(self,record):
+        import hmac
+        data=[os.path.normcase(record['root']),record['identity']]
+        return hmac.digest(self.secret.encode(),json.dumps(data).encode(),'sha256').hex()
+
+    def record(self,sid):
+        if not sf.ID.fullmatch(sid):raise ValueError('Bad workspace')
+        return json.loads((self.home/(sid+'.json')).read_bytes())
+
+    def refresh(self,request):
+        record=self.record(request['sid'])
+        root=Path(record['root'])
+        if request.get('replace'):
+            picked=picker()
+            if not picked:raise ValueError('Folder change cancelled')
+            return self.stage(*picked,request=request)
+        st=root.stat()
+        if [st.st_dev,st.st_ino]!=record['identity']:raise ValueError('Original folder replaced. Choose a new folder explicitly.')
+        files,_=sf.scan(root)
+        if not confirm_refresh(root,files,record.get('delivered',record['base'])):
+            raise ValueError('Snapshot cancelled')
+        return self.stage(root,files,record['trusted'],request=request)
+
+    def stage(self,root,files,trusted=False,request=None):
         sid=secrets.token_hex(6)
         if root==self.home or root in self.home.parents or self.home in root.parents:
             raise ValueError('Choose a dedicated folder')
         st=root.stat()
         record=dict(root=str(root),base=sf.manifest(files),identity=[st.st_dev,st.st_ino],trusted=trusted)
         sf.save(self.home/(sid+'.json'),record)
-        payload=dict(sid=sid,label=root.name,files=sf.pack(files),trusted=trusted)
+        payload=dict(sid=sid,label=root.name,files=sf.pack(files),trusted=trusted,binding=self.binding(record),request=request)
         sf.save(self.home/'sending.json',payload)
         self.upload()
         return sid
@@ -74,7 +111,13 @@ class Client:
 
     def deliver(self,sid,job=None):
         if not sf.ID.fullmatch(sid):raise ValueError('Bad workspace')
-        record=json.loads((self.home/(sid+'.json')).read_bytes())
+        try:record=self.record(sid)
+        except FileNotFoundError:
+            source=self.send('origin',sid=sid)
+            parent=self.record(source['sid'])
+            if parent.get('delivered',parent['base'])!=source['base']:raise ValueError('Offline base changed')
+            record=dict(root=parent['root'],identity=parent['identity'],trusted=False,base=source['base'])
+            sf.save(self.home/(sid+'.json'),record)
         root=Path(record['root'])
         if [root.stat().st_dev,root.stat().st_ino]!=record['identity']:
             raise ValueError('Original directory replaced')
@@ -93,8 +136,19 @@ class Client:
 
     def tick(self):
         if (self.home/'sending.json').exists():self.upload()
-        job=self.send('poll',version=getattr(self,'version','script'),protocol=2,label=socket.gethostname()[:64],**self.path_reply)
+        job=self.send('poll',projects=True,version=getattr(self,'version','script'),protocol=2,label=socket.gethostname()[:64],**self.path_reply)
         self.path_reply={}
+        if job.get('identify'):
+            identities={}
+            for sid in job['identify']:
+                try:identities[sid]=self.binding(self.record(sid))
+                except (ValueError,OSError,KeyError):pass
+            if identities:self.send('identify',bindings=identities)
+        if job.get('refresh'):
+            try:self.refresh(job['refresh'])
+            except (OSError,ValueError,KeyError) as err:
+                if not (self.home/'sending.json').exists():
+                    self.send('error',message=str(err)[:140] if isinstance(err,ValueError) else 'Folder unavailable')
         sid=job.get('show')
         if sid and sf.ID.fullmatch(sid) and (self.home/(sid+'.json')).is_file():
             self.path_reply=dict(path_id=sid,folder=json.loads((self.home/(sid+'.json')).read_bytes())['root'])

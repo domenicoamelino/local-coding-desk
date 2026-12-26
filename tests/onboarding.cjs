@@ -18,7 +18,7 @@ const path=require('node:path')
    if(url==='/pair-code')return r.fulfill({json:{code:'test-code'}})
    if(url==='/state')return r.fulfill({json:data})
    if(url==='/build'||url==='/owner'){body=r.request().postDataJSON();return r.fulfill({json:{}})}
-   if(['/','/app.js','/app.css','/traffic.js','/preferences.js'].includes(url))return r.fulfill({path:path.join(__dirname,'../apps/server/web',url==='/'?'index.html':url)})
+   if(['/','/app.js','/projects.js','/app.css','/advice.js','/traffic.js','/preferences.js'].includes(url))return r.fulfill({path:path.join(__dirname,'../apps/server/web',url==='/'?'index.html':url)})
    return r.fulfill({json:{}})
  })
  await p.goto('https://fixture.ts.net:8447/')

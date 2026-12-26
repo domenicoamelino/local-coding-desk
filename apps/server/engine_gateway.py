@@ -59,6 +59,7 @@ class Proxy(getattr(socketserver,'UnixStreamServer',object)):
         if not hasattr(socketserver,"UnixStreamServer"):
             raise RuntimeError("Linux required")
         self.cfg, self.record, self.count = cfg, record, 0
+        self.job = path.parent.parent
         super().__init__(str(path), Handler)
         self.thread = threading.Thread(target=self.serve_forever, daemon=True)
 
@@ -94,6 +95,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if reason:
                 srv.record('blocked', reason=reason)
                 return self.send_error(409, reason)
+            if isinstance(srv,Proxy) and (srv.job/'expert-advice.json').is_file():
+                from intervention import inject
+                inject(srv.job,data,srv.record,srv.count)
             started = time.monotonic()
             srv.record('inference', number=srv.count, available_mib=available(),
                        images=sum(1 for m in data['messages'] if isinstance(m.get('content'),list)

@@ -75,11 +75,17 @@ from contextlib import contextmanager
 
 running={}
 
+import threading
+local=threading.local()
+
 @contextmanager
 def working(name,label):
+    local.flow=name
     running[name]=(label,time.time())
     try:yield
-    finally:running.pop(name,None)
+    finally:
+        running.pop(name,None)
+        local.flow=None
 
 
 def brief(text):

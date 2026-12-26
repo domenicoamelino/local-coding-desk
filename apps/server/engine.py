@@ -316,15 +316,25 @@ JOB_MINUTES = DEVELOPER_MINUTES + 30  # Admission, baseline, verification and cl
 def stage(job,meta,role,cmd,timeout=140):
     event(job, role)
     start=time.monotonic()
+    timer=None
+    if role=='developer':
+        import threading,intervention
+        timer=threading.Timer(intervention.CHECKPOINT,intervention.checkpoint,args=(job,))
+        timer.daemon=True
+        timer.start()
     try:
         with (job/(role+'.log')).open('ab') as log:
             sp.run(box(job,meta,role,cmd),stdout=log,stderr=sp.STDOUT,check=True,timeout=timeout)
+    except sp.TimeoutExpired:
+        if role=='developer':event(job,'developer_timeout',seconds=timeout)
+        raise
     finally:
+        if timer:timer.cancel()
         event(job,'stage_end',role=role,success=sys.exc_info()[0] is None,seconds=round(time.monotonic()-start,2))
 
 
 def cleanup(job):
-    for role in ('developer','browser','verify','baseline','syntax'):
+    for role in ('developer','browser','verify','baseline','syntax','measure'):
         name='lcd2-'+job.name+'-'+role
         p=sp.run(['docker','inspect','--format','{{index .Config.Labels "lcd.job"}}',name],
                  capture_output=True,text=True,timeout=10)
