@@ -83,7 +83,7 @@ Look for owner_review, the changed file list, tests passed and receipt true. The
 
 ## 6. Stop or retry
 
-Return to the source directory. Use desk stop ID for an active job. After an interrupted host or failed launch use desk recover ID only after systemd confirms the unit is inactive. It records interruption and cleans up matching containers. Use desk retry ID --config config/um870.json after a completed or recovered attempt. This creates a fresh proposal from the original committed source, preserves the old evidence and requires a new owner approval. If HEAD changed, plan again. No approval is replayed. A job has a 60-request safety budget, 30 minutes for Build and a 45-minute unit ceiling.
+Return to the source directory. Use desk stop ID for an active job. After an interrupted host or failed launch use desk recover ID only after systemd confirms the unit is inactive. It records interruption and cleans up matching containers. Use desk retry ID --config config/um870.json after a completed or recovered attempt. This creates a fresh proposal from the original committed source, preserves the old evidence and requires a new owner approval. If HEAD changed, plan again. No approval is replayed. Local requests are counted without a fixed request cap. A job has 120 minutes for the Developer and a 150-minute total job ceiling including resource admission, browser setup, independent verification and cleanup.
 
 ## UM870 rehearsal
 

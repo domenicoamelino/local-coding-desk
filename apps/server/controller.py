@@ -8,13 +8,60 @@ import secrets
 import time
 import engine as e
 import expert
+import recovery
+
+
+def candidates(files,goal):
+    import re
+    words=set(re.findall(r'[a-z0-9]+',goal.lower()))
+    def score(name):
+        base=Path(name).stem.lower()
+        return (name.lower() in goal.lower(),len(words.intersection(re.findall(r'[a-z0-9]+',base))),
+                base in ('app','styles','main','index'),-len(name))
+    return sorted((n for n in files if Path(n).suffix.lower() in
+        ('.html','.css','.js','.mjs','.tsx','.jsx','.ts') and not Path(n).stem.lower().startswith('test')),
+        key=score,reverse=True)[:6]
+
+
+def answer(home,flow,text,digest,preview):
+    if flow['phase']!='question' or digest!=flow['packet']:raise ValueError('Question changed. Refresh first.')
+    if not isinstance(text,str) or not 1<=len(text.strip())<=600:raise ValueError('Enter 1 to 600 characters.')
+    old=e.read(home/('request-'+str(len(flow['replies'])-1)+'.json'))
+    if e.fingerprint(old)!=digest or e.revision(flow['repo'])!=flow['revision'] or e.foundation.snapshot(flow['cfg'])['fingerprint']!=flow['profile']:
+        raise ValueError('The request, source or policy changed. Start a fresh request.')
+    question=flow['replies'][-1]['result']['message']
+    history=flow.setdefault('answers',[])
+    if len(history)>=2 or len(flow['replies'])+(old['phase']=='plan')>=2+flow['cfg']['expert']['max_reviews']:
+        raise ValueError('Decision budget reached. Start a new request.')
+    if any(x['question'].strip().casefold()==question.strip().casefold() for x in history):
+        raise ValueError('Repeated question. Start a revised request.')
+    history.append(dict(question=question,answer=text.strip()))
+    packet_data=packet(flow,old['evidence'])
+    flow.update(packet=e.fingerprint(packet_data),phase=packet_data['phase'])
+    path=home/('request-'+str(len(flow['replies']))+'.json')
+    expert.prompt(packet_data)
+    if path.exists():raise ValueError('Existing continuation. Refresh first.')
+    e.save(path,packet_data)
+    try:
+        if len(preview(home,flow)['text'].encode())>5100:raise ValueError('Shorten the answer to fit the preview.')
+        e.save(home/'state.json',flow)
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
 
 
 def packet(flow, evidence=None):
     spec=flow['spec']
     brief=dict(goal=spec['prompt'],edit=spec['edit'],requirements=spec['baseline']['requirements'],
-               checks=[{k:s[k] for k in ('action','selector','expected','property','requirement') if k in s}
+               checks=[{k:s[k] for k in ('action','selector','expected','property','requirement','value','dx','dy') if k in s}
                        for s in spec['assertions']])
+    if 'snapshot' in spec:
+        brief.update(files=spec['files'],create=spec['create'],remove=spec['remove'],new_layout=spec['redesign'])
+        if not evidence and not spec['edit']:
+            brief.pop('edit')
+            brief['candidates']=candidates(spec['files'],spec['prompt'])
+            if e.snapshot_repo(flow['repo']):brief['layout_hints']=recovery.hints(flow['repo'],spec['files'])
+    if flow.get('answers'):brief['clarifications']=flow['answers']
     if evidence:brief['instruction']=flow['instruction']
     return dict(phase='review' if evidence else 'plan',brief=brief,evidence=evidence,
                 expert=flow['cfg']['expert'],role=e.sha(expert.ROLE.read_text(encoding='utf-8').encode()),
@@ -33,8 +80,14 @@ def publish(home, flow, evidence=None):
 def start(repo,spec,config):
     cfg=e.foundation.load(config)
     if cfg['expert']['provider']!='codex_interactive':raise ValueError('ChatGPT provider required')
-    flow=dict(cfg=cfg,spec=e.check_plan(e.read(spec)),repo=str(repo.resolve()),replies=[],runs=[],seen=[],
-              revision=e.git(repo,'rev-parse','--verify','HEAD^{commit}').decode().strip(),
+    pending=e.read(spec)
+    if e.snapshot_repo(repo):
+        files=sorted(e.inventory(repo))
+        pending=dict(files=files,snapshot=repo.parent.name,prompt=pending['prompt'],edit=[],remove=[],create=[],
+                     redesign=pending['redesign'] or 'index.html' not in files,assertions=[],baseline={'requirements':[]})
+    else:e.check_plan(pending)
+    flow=dict(cfg=cfg,spec=pending,repo=str(repo.resolve()),replies=[],runs=[],seen=[],
+              revision=e.revision(repo),
               profile=e.foundation.snapshot(cfg)['fingerprint'])
     home=e.ROOT/'expert'/secrets.token_hex(6)
     home.mkdir(parents=True)
@@ -140,19 +193,58 @@ def apply(home,flow,path,more=False):
             any(r['result']['message'].strip().casefold()==result['message'].strip().casefold() for r in flow['replies'][:-1])):
         flow['phase']='stalled'
     else:
+        if 'snapshot' in flow['spec'] and decision=='plan':
+            import copy
+            c=copy.deepcopy(result.get('contract',{}))
+            e.foundation.keys(c,'edit create remove requirements assertions')
+            flow['spec'].update(edit=c['edit'],create=c['create'],remove=c['remove'],
+                baseline={'requirements':c['requirements']},assertions=c['assertions'])
+            e.check_plan(flow['spec'])
+        resume=flow.get('resume_from') if decision=='revise' else None
+        if resume:
+            if flow.get('resize_probe'):resume=dict(resume,probe=flow['resize_probe'])
+            steps=flow['evidence'].get('proposed_checks')
+            if steps:
+                flow['spec']['assertions']=steps
+                resume=dict(resume,probe=flow['resize_probe'])
         flow['instruction']=result['message']
         spec=dict(flow['spec'],prompt=flow['spec']['prompt']+'\nExpert guidance (advisory only, within the original scope): '+flow['instruction'])
+        if resume:
+            spec['prompt']+='\nContinue from the preserved edits. Keep working behavior. Validate every original requirement, including label space and alignment where applicable.'
+        if flow.get('answers'):
+            spec['prompt']+='\nOwner clarifications within approved scope: '+json.dumps([x['answer'] for x in flow['answers']],ensure_ascii=False)
+        if (home/'web.json').is_file():
+            guidance=e.read(home/'web.json').get('roles',{}).get('developer')
+            if guidance:spec['prompt']+='\nDeveloper role guidance (advisory only): '+guidance
         specfile=home/('build-'+str(len(flow['runs']))+'.json')
         e.save(specfile,spec)
         e.save(home/'profile.json',flow['cfg'])
         repo=Path(flow['repo'])
-        if e.git(repo,'rev-parse','--verify','HEAD^{commit}').decode().strip()!=flow['revision']:
+        if e.revision(repo)!=flow['revision']:
             raise ValueError('HEAD changed')
-        job=e.create(repo,specfile,home/'profile.json')
+        job=e.create(repo,specfile,home/'profile.json',**({'recovery':resume} if resume else {}))
+        flow.pop('resume_from',None)
         flow['runs'].append(job.name)
         flow['digest']=e.fingerprint(e.read(job/'proposal.json'))
         flow['phase']='owner_approval'
     print(result)
+
+
+def static_summary(job):
+    from html.parser import HTMLParser
+    import re
+    class Inspect(HTMLParser):
+        def handle_starttag(self,tag,attrs):
+            tags.add(tag)
+            attributes.update(k for k,v in attrs)
+    tags=set()
+    attributes=set()
+    page=(job/'project/index.html').read_text(encoding='utf-8-sig',errors='replace')
+    Inspect().feed(page)
+    return dict(inline_style_block='style' in tags,script_tag='script' in tags,
+        resource_attributes=bool(attributes.intersection({'href','src','srcset','data','poster','action'})),
+        resource_references=bool(re.search(r'(?i)@import|url *[(]|https?:|@font-face|http-equiv',page)),
+        inline_handlers=any(k.startswith('on') for k in attributes))
 
 
 def evidence(job,flow):
@@ -163,9 +255,7 @@ def evidence(job,flow):
         e.read(job/'approval.json')['digest']!=flow['digest']):
         raise ValueError('Approval or revision mismatch')
     after=e.inventory(job/'project')
-    changed=sorted(k for k in after if after[k]!=meta['files'].get(k))
-    if after.keys()!=meta['files'].keys() or not set(changed)<=set(flow['spec']['edit']):
-        raise ValueError('Out of scope')
+    changed=[] if after==meta['files'] and report['status'] in ('blocked','interrupted') else e.changed_files(meta['plan'],meta['files'],after)
     if report.get('snapshot',after)!=after:
         raise ValueError('Workspace changed')
     files=sorted((job/'evidence/runs').glob('*/result.json'))
@@ -178,16 +268,21 @@ def evidence(job,flow):
         and baseline['diff']['percent']<=baseline['maxChangedPercent'])
     stages=[json.loads(line)['stage'] for line in (job/'events.jsonl').read_text().splitlines()]
     stage=next((x for x in reversed(stages) if x in ('baseline','developer','syntax','verify','waiting','blocked','provider_error')),'unknown')
-    return dict(last_stage=stage,passed=passed,changed=changed,syntax_and_tests=report.get('tests')=='passed',
+    return dict(last_stage=stage,passed=passed,changed=changed,
+                **({'verified_geometry':e.read(job/'resize.json')} if (job/'resize.json').exists() else {}),
+                **({'html_scan':static_summary(job)} if set(after)=={'index.html'} and 'snapshot' in meta['plan'] else {}),syntax_and_tests=report.get('tests')=='passed',
                 visual_receipt=bool(report.get('receipt')),assertions=checks,
                 initial_pixel_difference_percent=baseline.get('diff',{}).get('percent'),
-                initial_style_changes=len(baseline['changes']) if baseline else None)
+                initial_style_changes=len(baseline['changes']) if baseline and not meta['plan'].get('redesign') else None)
 
 
 def collect(home,flow,measure=False):
     if flow['phase']!='owner_approval':raise ValueError('No pending Build')
     job=e.locate(flow['runs'][-1])
     info=evidence(job,flow)
+    if not info['passed'] and e.fingerprint(info) not in flow['seen']:
+        flow.pop('resume_from',None)
+        recovery.diagnose(job,flow,info)
     key=e.fingerprint(info)
     flow['evidence']=info
     if key in flow['seen'] and not info['passed']:

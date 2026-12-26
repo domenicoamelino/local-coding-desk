@@ -44,7 +44,91 @@ def image():
     return command('docker','image','inspect','--format','{{.Id}}',IMAGE).decode().strip()
 
 
+import syncfiles as sf
+
+
+def snapshot_repo(repo):
+    repo=Path(repo).resolve()
+    return repo.name=='source' and repo.parent.parent==ROOT/'copies' and JOB.fullmatch(repo.parent.name)
+
+
+def revision(repo):
+    if snapshot_repo(repo):return fingerprint(inventory(Path(repo)))
+    return git(repo,'rev-parse','--verify','HEAD^{commit}').decode().strip()
+
+
+def dynamic(plan):
+    foundation.keys(plan,'prompt files edit create remove baseline assertions snapshot redesign')
+    if not JOB.fullmatch(plan['snapshot']) or type(plan['redesign'])!=bool:raise ValueError('Bad folder')
+    if not 1<=len(plan['prompt'])<=6000:raise ValueError('Invalid goal')
+    for k in ('files','edit','create','remove'):
+        if not isinstance(plan[k],list) or len(set(plan[k]))!=len(plan[k]):raise ValueError('Invalid file operations')
+    files,edit,create,remove=[set(plan[k]) for k in ('files','edit','create','remove')]
+    sf.names(files|create)
+    if (not (edit|create|remove) or not edit|remove<=files or edit&remove or create&files
+        or 'index.html' not in (files|create)-remove):raise ValueError('Invalid source scope')
+    b=plan['baseline']
+    foundation.keys(b,'requirements')
+    if not 1<=len(b['requirements'])<=15 or any(not isinstance(s,str) or not 1<=len(s)<=140 for s in b['requirements']):
+        raise ValueError('Invalid requirements')
+    steps=plan['assertions']
+    if not isinstance(steps,list) or not 1<=len(steps)<=25:raise ValueError('Invalid browser checks')
+    checked=set()
+    for i,x in enumerate(steps,1):
+        def fail(reason):
+            raise ValueError(f'Check {i}: {reason}')
+        if not isinstance(x,dict):fail('expected an object')
+        op=x.get('action')
+        if op not in ('check','click','reload','fill','press','select','drag'):fail('unsupported action')
+        if op=='press' and 'key' in x:
+            if x.get('value',x['key'])!=x['key']:fail('conflicting key and value')
+            x['value']=x.pop('key')
+        fields={'action','requirement'}
+        if op!='reload':fields.add('selector')
+        if op in ('fill','select','press'):fields.add('value')
+        if op=='drag':
+            fields.update(('dx','dy'))
+            if not any(x.get(k) for k in ('dx','dy')) or any(type(x.get(k,0)) is not int or abs(x.get(k,0))>800 for k in ('dx','dy')):
+                fail('drag requires a nonzero integer dx or dy within 800 pixels')
+            if not any(isinstance(v,dict) and v.get('action')=='check' and 'requirement' in v for v in steps[i:]):
+                fail('follow drag with a numbered check')
+        if op=='check':fields.update(('property','expected'))
+        if set(x)-fields:fail('unexpected fields for '+op)
+        for k,limit in [('selector',400),('value',512),('property',100),('expected',500)]:
+            if k in fields and (not isinstance(x.get(k),str) or len(x[k])>limit or
+                (k not in ('expected','value') or k=='value' and op=='press') and not x[k].strip()):
+                fail('missing or invalid '+k)
+        if 'requirement' in x and (type(x['requirement']) is not int or not 1<=x['requirement']<=len(b['requirements'])):
+            fail('invalid requirement number')
+        if op=='check':
+            prop=x['property']
+            if prop in ('visible','isVisible','checked','disabled') and x['expected'] not in ('true','false'):
+                fail('expected true or false as text')
+            if prop not in ('text','textContent','innerText','className','tagName','type','value','checked','disabled','id','visible','isVisible','width','height','color','background-color','display','opacity','visibility','font-size','max-width','min-width','left','top','position','overflow','backgroundColor','fontSize','maxWidth','minWidth') and not re.fullmatch(r'--[a-zA-Z0-9_-]+',prop):
+                fail('use a measurable DOM or supported CSS property and an exact value, not visual descriptions or ARIA attributes')
+            if 'requirement' in x:checked.add(x['requirement'])
+    if checked!=set(range(1,len(b['requirements'])+1)):raise ValueError('Require numbered assertions')
+    return plan
+
+
+def changed_files(plan,before,after):
+    changed=sorted(n for n in set(before)|set(after) if before.get(n)!=after.get(n))
+    if 'snapshot' in plan:
+        sf.names(after)
+        if set(after)!=(set(plan['files'])|set(plan['create']))-set(plan['remove']):
+            raise ValueError('Unexpected output set')
+        if not set(changed)<=set(plan['edit']+plan['create']+plan['remove']):
+            raise ValueError('Edits outside approved files')
+        if 'index.html' in plan['create'] and before.get('index.html')==after.get('index.html'):
+            raise ValueError('Unchanged blank page')
+    elif set(before)!=set(after) or not set(changed)<=set(plan['edit']):
+        raise ValueError('Unexpected output')
+    if not changed:raise ValueError('No valid in-scope change')
+    return changed
+
+
 def check_plan(plan):
+    if 'snapshot' in plan:return dynamic(plan)
     foundation.keys(plan, 'prompt files edit baseline assertions')
     if not isinstance(plan['prompt'],str) or not 1 <= len(plan['prompt']) <= 6000:
         raise ValueError('Provide a bounded brief')
@@ -72,6 +156,15 @@ def git(repo, *args):
 
 
 def export(repo, plan, dest):
+    if snapshot_repo(repo):
+        if plan.get('snapshot')!=repo.parent.name or set(inventory(repo))!=set(plan['files']):
+            raise ValueError('Workspace mismatch')
+        for n in plan['files']:
+            sf.atomic(dest/n,sf.safe(repo,n).read_bytes())
+        if 'index.html' in plan['create']:
+            sf.atomic(dest/'index.html',b'<!doctype html><title>New project</title><body>New project</body>')
+        return revision(repo)
+    if 'snapshot' in plan:raise ValueError('Expected managed snapshot')
     # Read the committed tree directly. Never copy checkout metadata, hooks or untracked data.
     commit = git(repo,'rev-parse','--verify','HEAD^{commit}').decode().strip()
     size = 0
@@ -105,7 +198,7 @@ def fingerprint(meta):
     return sha(json.dumps(meta,sort_keys=True).encode())
 
 
-def create(repo, spec, config, previous=None):
+def create(repo, spec, config, previous=None, recovery=None):
     plan = check_plan(read(spec) if previous is None else previous['plan'])
     cfg = foundation.load(config)
     if not {'git','python','node','docker','playwright','chromium'} <= set(cfg['capabilities']):
@@ -119,6 +212,7 @@ def create(repo, spec, config, previous=None):
     commit = export(repo.resolve(),plan,job/'project')
     meta = dict(plan=plan,repository=str(repo.resolve()),revision=commit,files=inventory(job/'project'),
                 configuration=foundation.snapshot(cfg),image=image(),created=time.time(),id=job.name)
+    if recovery:meta['recovery']=recovery
     if previous:
         if commit != previous['revision'] or meta['files'] != previous['files']:
             raise ValueError('Source changed. Make a new plan.')
@@ -136,7 +230,7 @@ def profile(dev, plan):
         return dict(action=action,resource=resource,effect=effect)
     permissions = [rule('*','*','deny'),rule('read'),rule('glob'),rule('grep'),
                    rule('desk_playwright_validate'),rule('desk_playwright_observe')]
-    permissions += [rule('edit',f) for f in plan['edit']]
+    permissions += [rule('edit',f) for f in plan['edit']+plan.get('create',[])]
     provider = dict(name='Local',package='@opencode/ai/providers/openai-compatible',
         settings=dict(baseURL='http://127.0.0.1:18431/v1'),
         models={model:dict(name=model,capabilities=dict(tools=True,input=['text','image'],output=['text']),
@@ -153,6 +247,33 @@ def event(job,kind,**data):
         print(json.dumps(dict(time=time.time(),stage=kind,**data)),file=log,flush=True)
 
 
+def browser_flags():
+    path=ROOT/'chromium-seccomp.json'
+    if not path.exists():return []
+    if path.is_symlink() or sha(path.read_bytes())!='50cdd024e231137b3bf2c8034aede14240939e650b109897c8283e2077fe1d96':
+        raise ValueError('Browser policy integrity check failed')
+    return ['--security-opt','seccomp='+str(path)]
+
+
+def preflight(cfg):
+    import tempfile
+    dev=cfg['developer']
+    try:
+        if admission(cfg):raise ValueError('Local model busy or RAM reserve unavailable. Retry after other work finishes.')
+        import administration
+        if administration.models().get(dev['model'])!=dev['context']:raise ValueError('Local model or context unavailable')
+        with tempfile.TemporaryDirectory(dir=ROOT) as folder:
+            job=Path(folder)
+            for name in ('project','request','evidence'):(job/name).mkdir()
+            script="""const {chromium}=require('/opt/kit/node_modules/playwright');
+(async()=>{const b=await chromium.launch({chromiumSandbox:true});const p=await b.newPage();
+await p.setContent('<button>Desk</button>');await p.locator('button').click();await b.close()})().catch(()=>process.exit(1))"""
+            sp.run(box(job,dict(image=image()),'baseline',['node','-e',script]),check=True,timeout=35,capture_output=True)
+    except ValueError:raise
+    except Exception as err:
+        raise ValueError('Preflight failed. Check Docker, the model gateway and Chromium sandbox. No Expert request or Build started.') from err
+
+
 def box(job,meta,role,cmd):
     label = 'lcd2-'+job.name+'-'+role
     args = ['docker','run','--name',label,'--label','lcd.job='+job.name,'--rm','--pull=never',
@@ -166,10 +287,11 @@ def box(job,meta,role,cmd):
     bind('project','/project',role=='developer')
     bind('request','/request')
     if role=='developer':
+        args.extend(['--mount',f"type=bind,src={Path(__file__).resolve().parent/'runtime/develop.mjs'},dst=/opt/runtime/develop.mjs,readonly"])
         bind('inference','/inference')
         bind('bridge','/bridge')
         bind('data','/data',True)
-        for f in set(meta['plan']['files'])-set(meta['plan']['edit']):
+        for f in set(meta['plan']['files'])-set(meta['plan']['edit'])-set(meta['plan'].get('remove',[])):
             bind('project/'+f,'/project/'+f)
     elif role=='browser':
         bind('data','/data')
@@ -177,9 +299,18 @@ def box(job,meta,role,cmd):
         bind('browser','/evidence',True)
     elif role in ('baseline','verify'):
         bind('evidence','/evidence',True)
+    if role in ('browser','baseline','verify'):
+        for file in ('run.mjs','schema.mjs','server.mjs'):
+            source=foundation.ROOT/'browser-kit'/file
+            args.extend(['--mount',f'type=bind,src={source},dst=/opt/kit/{file},readonly'])
+    if role in ('baseline','verify','browser','measure'):args.extend(browser_flags())
     if role in ('baseline','verify','browser') and meta.get('container_browser'):
         args.extend(['-e','LCD_BROWSER_ISOLATION=offline-container'])
     return args+[meta['image'],*cmd]
+
+
+DEVELOPER_MINUTES = 120
+JOB_MINUTES = DEVELOPER_MINUTES + 30  # Admission, baseline, verification and cleanup.
 
 
 def stage(job,meta,role,cmd,timeout=140):
@@ -189,7 +320,7 @@ def stage(job,meta,role,cmd,timeout=140):
         with (job/(role+'.log')).open('ab') as log:
             sp.run(box(job,meta,role,cmd),stdout=log,stderr=sp.STDOUT,check=True,timeout=timeout)
     finally:
-        event(job,'stage_end',role=role,seconds=round(time.monotonic()-start,2))
+        event(job,'stage_end',role=role,success=sys.exc_info()[0] is None,seconds=round(time.monotonic()-start,2))
 
 
 def cleanup(job):
@@ -206,13 +337,16 @@ def prepare(job,meta):
     dev = meta['configuration']['profile']['developer']
     req=job/'request'
     save(req/'opencode.json',profile(dev,plan))
-    save(req/'baseline.json',plan['baseline'])
+    baseline=dict(plan['baseline'])
+    if plan.get('redesign'):baseline['maxChangedPercent']=100
+    save(req/'baseline.json',baseline)
     save(req/'checks.json',dict(project='/project',goal='Independent owner assertions',
                                  width=plan['baseline'].get('width',1280),steps=plan['assertions']))
-    (req/'text').write_text(plan['prompt']+'\nEdit only '+', '.join(plan['edit'])+
+    (req/'text').write_text(plan['prompt']+'\nEdit only '+', '.join(plan['edit']+plan.get('create',[]))+
+        ('; create missing files with write. Approved deletions already applied.' if 'snapshot' in plan else '')+
         '. Use read and edit directly. No shell, external files, packages or Git. Node and Python checks are automatic. '+
         'For desk_playwright_validate use exactly this fresh baseline (do not use index.html as the page): '+
-        json.dumps(dict(project='/project',page='/',width=plan['baseline'].get('width',1280),session='fresh',final=True))+
+        json.dumps(dict(project='/project',goal='Verify the approved requirements',page='/',width=plan['baseline'].get('width',1280),session='fresh',final=True))+
         '. Use numbered check assertions for '+
         json.dumps(plan['baseline']['requirements'])+'. Use these exact steps on the fresh page: '+json.dumps(plan['assertions'])+
         '. Call desk_playwright_observe immediately with the exact returned ticket UUID and the five digits '+
@@ -220,6 +354,15 @@ def prepare(job,meta):
         'If unsuccessful rerun final validation at most twice, then report any blocker and stop.')
     stage(job,meta,'baseline',['node','/opt/runtime/baseline.mjs'])
     registry=read(job/'evidence/projects.json')
+    if plan.get('redesign'):
+        # Owner approved an intentional visual redesign. Retain the original PNG and pixel metrics.
+        registry[0]['baseline']['styles']=[]
+        save(job/'evidence/projects.json',registry)
+    if meta.get('recovery'):
+        from recovery import restore
+        restore(job,meta)
+    for n in plan.get('remove',[]):sf.safe(job/'project',n).unlink()
+    for n in plan.get('create',[]):(job/'project'/n).parent.mkdir(parents=True,exist_ok=True)
     registry[0]['vision']=dict(model='local/'+dev['model'],mode='smart',baseURL='http://127.0.0.1:18431/v1')
     save(job/'browser/projects.json',registry)
     ref=registry[0]['baseline']['run']
@@ -255,14 +398,15 @@ def execute(job,meta):
                     if proc.poll() is not None:raise RuntimeError('Browser stopped')
                     time.sleep(.2)
                 else:raise RuntimeError('Browser startup timeout')
-                stage(job,meta,'developer',['node','/opt/runtime/develop.mjs'],1800)
+                stage(job,meta,'developer',['node','/opt/runtime/develop.mjs'],timeout=DEVELOPER_MINUTES * 60)
             finally:
                 cleanup(job)
                 proc.wait(timeout=15)
     after=inventory(job/'project')
-    changed=[p for p in after if after[p]!=meta['files'].get(p)]
-    if not changed or set(after)!=set(meta['files']) or not set(changed)<=set(plan['edit']):
-        raise RuntimeError('No valid in-scope change')
+    changed=changed_files(plan,meta['files'],after)
+    if 'snapshot' in plan and sum((job/'project'/n).stat().st_size for n in after)>sf.LIMIT:
+        raise ValueError('Result too large')
+    if 'snapshot' in plan:save(job/'developed.json',after)
     event(job,'changed',files=changed)
     for name in after:
         if name.endswith(('.mjs','.js')):
@@ -270,6 +414,12 @@ def execute(job,meta):
         if name.endswith('.py'):
             stage(job,meta,'syntax',['python3','-I','-c','import ast,sys;ast.parse(open(sys.argv[1]).read())',name])
     stage(job,meta,'verify',['node','/opt/runtime/verify.mjs'])
+    probe=meta.get('recovery',{}).get('probe')
+    if probe:
+        import recovery
+        checks=recovery.measure(job,meta,probe)
+        save(job/'resize.json',checks)
+        if not recovery.meets(checks,probe['dx']):raise ValueError('Label space or alignment check failed')
     verified=receipt_valid(job,after)
     return dict(status='owner_review' if verified else 'incomplete',files=changed,
                 receipt=verified,tests='passed',snapshot=after)
@@ -289,6 +439,7 @@ def locate(name):
 
 
 def approval(job, digest, isolated):
+    if (job/'withdrawn').exists():raise ValueError('Withdrawn draft')
     meta=read(job/'proposal.json')
     if meta['id']!=job.name or fingerprint(meta)!=digest or time.time()-meta['created']>900:
         raise ValueError('Invalid or expired proposal. Prepare again.')
@@ -354,7 +505,7 @@ def main():
     unit='lcd2-'+job.name
     if args.command=='approve':
         approval(job,args.digest,args.trusted_offline_browser)
-        sp.run(['systemd-run','--user','--collect','--unit='+unit,'--property=RuntimeMaxSec=45min',
+        sp.run(['systemd-run','--user','--collect','--unit='+unit,f'--property=RuntimeMaxSec={JOB_MINUTES}min',
                 '--property=TimeoutStopSec=60','--setenv=LCD_HOME='+str(ROOT),
                 sys.executable,'-B',str(Path(__file__).resolve()),'_run',job.name],check=True)
     elif args.command=='_run':

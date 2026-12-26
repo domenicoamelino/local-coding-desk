@@ -1,5 +1,32 @@
 # Local Coding Desk
 
+[Windows setup, pairing and execution monitoring](docs/mvp-companion.md) · MVP.6C
+
+[Private HTTPS and Windows companion](docs/mvp-https.md) · Open Desk without a daily SSH tunnel.
+
+[MVP.6 workspace guide](docs/mvp-workspace.md) · choose a project, follow a run and accept a completed version.
+
+
+## MVP.5D · Failed Build recovery
+
+[Diagnose failed checks and preserve partial edits](docs/mvp-failed-build.md).
+
+## MVP.5C · Answer and resume
+
+[Answer the Expert, follow live stages and verify drag interactions](docs/mvp-traffic.md#mvp5c-answer-and-resume).
+
+## MVP.5B · Live Developer
+
+[Follow ChatGPT, OpenCode, local resource use and sandboxed browser setup](docs/mvp-traffic.md#mvp5b-live-monitoring).
+
+## MVP.5 · Agent Traffic
+
+[Track jobs, recover plans, preview screenshots and export reports](docs/mvp-traffic.md).
+
+## MVP.4B and MVP.4C · Laptop projects and Settings
+
+[Choose an empty or existing laptop folder](docs/mvp-folders.md) and [configure models, permissions and storage](docs/mvp-settings.md). Launch **scripts/Open Desk.cmd** after setup.
+
 ## MVP.4 · Browser workspace
 
 [Open the desk and connect ChatGPT](docs/mvp-web.md). Select a registered project and Expert model, approve a local Build and review the browser results. On a configured Windows PC run **scripts/Open Desk.cmd**.
@@ -61,3 +88,5 @@ flowchart LR
 The supported client is Windows x64. Use the existing protected SMARTINIÃ¢â‚¬â„¢s server or a **separate dedicated Ollama host**. Both use the same Gemma model and context. This repo has no Open WebUI plugin or SMARTINIÃ¢â‚¬â„¢s server deployment dependency in dedicated mode. It includes the protected client adapter for an existing SMARTINIÃ¢â‚¬â„¢s deployment.
 
 Keep local settings, project copies, logs and SSH material private. They are excluded from Git. See [migration and verification](docs/setup.md#move-to-another-pc). The static [documentation site](docs/index.md) is separate from the live control page.
+
+[Sync development changes to your laptop](docs/mvp-sync.md) · early copies, conflict recovery and per-attempt backups.

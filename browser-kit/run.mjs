@@ -149,6 +149,20 @@ export async function run(input,control={}){
             row.pass=row.actual===row.expected&&row.diff.percent<=grant.baseline.maxChangedPercent
             checks++;break
           }
+          case 'drag':{
+            const {dx=0,dy=0}=s
+            if(!s.selector||(!dx&&!dy))throw new InvalidTest('Drag needs a selector and a nonzero dx or dy')
+            await l.hover()
+            const box=await l.boundingBox()
+            if(!box)throw new InvalidTest('Drag target is hidden')
+            const x=box.x+box.width/2,y=box.y+box.height/2
+            if(x+dx<0||x+dx>=opts.width||y+dy<0||y+dy>=800)throw new InvalidTest('Drag endpoint outside viewport')
+            await page.mouse.move(x,y)
+            await page.mouse.down()
+            try{await page.mouse.move(x+dx,y+dy,{steps:12})}finally{await page.mouse.up()}
+            row.actual=JSON.stringify({dx,dy})
+            break
+          }
           case 'click':await l.click();break
           case 'fill':await l.fill(s.value);break
           case 'select':await l.selectOption(s.value);break
@@ -193,7 +207,7 @@ export async function run(input,control={}){
         }
       }catch(e){
         row.pass=false;row.category=classify(e);row.actual=e.message.slice(0,400)
-        result.issues.push(row.category);error(e.message);break
+        result.issues.push(row.category);live.interrupted=true;result.errors.push(row.actual);break
       }finally{live.dialog=null;row.ms=Math.round(performance.now()-tick)}
     }
     result.after=await snap('after')

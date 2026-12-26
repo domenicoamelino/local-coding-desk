@@ -103,13 +103,14 @@ def parse_result(raw,phase):
     return expert.validate(json.loads(text,object_pairs_hook=e.foundation.unique),phase),usage
 
 
-def ask(text,model,phase):
+def ask(text,model,phase,effort='medium'):
+    if effort not in ('low','medium','high'):raise ValueError('Unsupported reasoning')
     if model not in MODELS or len(text.encode())>5100:raise ValueError('Invalid Expert request')
     conf=dict(permissions=[dict(action='*',resource='*',effect='deny')],
               policies=[dict(action='provider.use',resource='*',effect='deny'),
                         dict(action='provider.use',resource='openai',effect='allow')],
               small_model='openai/'+model)
-    args=box('run','--agent','plan','--format','json','--title','Desk decision','--model','openai/'+model+'#medium')
+    args=box('run','--agent','plan','--format','json','--title','Desk decision','--model','openai/'+model+'#'+effort)
     args.insert(2,'-i')
     args[args.index(e.IMAGE):args.index(e.IMAGE)]=['-e','OPENCODE_CONFIG_CONTENT='+json.dumps(conf)]
     proc=sp.run(args,input=text.encode(),capture_output=True,timeout=170)

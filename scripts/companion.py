@@ -1,0 +1,123 @@
+"""Launcher-side device worker. Never accepts laptop paths from the server."""
+import http.client
+import json
+from pathlib import Path
+import os
+import secrets
+import socket
+import time
+import syncfiles as sf
+
+
+def picker():
+    import tkinter as tk
+    from tkinter import filedialog,messagebox
+    ui=tk.Tk()
+    ui.withdraw()
+    ui.attributes('-topmost',True)
+    try:
+        folder=filedialog.askdirectory(parent=ui,title='Select or create your project folder',mustexist=False)
+        if not folder:return
+        root=Path(folder)
+        if not root.is_dir():raise ValueError('Create the folder first')
+        files,omitted=sf.scan(root)
+        summary=f'{root}\n\nSend {len(files)} source files ({sum(map(len,files.values())):,} bytes) to your configured server?\nSkipped {len(omitted)} entries. Check the folder for private data first.\n\n'+', '.join(sorted(files)[:14])
+        if messagebox.askyesno('Pair this folder with Local Coding Desk',summary,parent=ui):
+            trusted=messagebox.askyesno('Browser isolation','Is this an empty or trusted synthetic demo? Choose No for real or unfamiliar projects. Only trusted samples may opt into the offline browser container fallback.',default='no',parent=ui)
+            return root.resolve(),files,trusted
+    finally:ui.destroy()
+
+
+class Client:
+    def __init__(self,home,origin=None):
+        self.origin=origin or 'http://127.0.0.1:18746'
+        self.remote=bool(origin)
+        if self.remote:
+            import re
+            if not re.fullmatch(r'https://[a-z0-9.-]+\.ts\.net:[0-9]{1,5}',origin):raise ValueError('Invalid tailnet server')
+        self.home=home
+        home.mkdir(parents=True,exist_ok=True,mode=0o700)
+        key=home/'device'
+        if not key.exists():sf.atomic(key,secrets.token_hex(32).encode())
+        self.secret=key.read_text().strip()
+        self.device=sf.digest(self.secret.encode())
+        self.last_error=''
+        self.path_reply={}
+
+    def send(self,op,**kw):
+        conn=http.client.HTTPSConnection(self.origin[8:],timeout=30) if self.remote else http.client.HTTPConnection('127.0.0.1',18746,timeout=30)
+        try:
+            conn.request('POST','/device',json.dumps(dict(op=op,secret=self.secret,**kw)).encode(),
+                         {'Content-Type':'application/json','Origin':self.origin})
+            res=conn.getresponse()
+            if res.status!=200:raise ConnectionError('Desk unavailable')
+            return json.loads(res.read(13000000))
+        finally:conn.close()
+
+    def stage(self,root,files,trusted=False):
+        sid=secrets.token_hex(6)
+        if root==self.home or root in self.home.parents or self.home in root.parents:
+            raise ValueError('Choose a dedicated folder')
+        st=root.stat()
+        record=dict(root=str(root),base=sf.manifest(files),identity=[st.st_dev,st.st_ino],trusted=trusted)
+        sf.save(self.home/(sid+'.json'),record)
+        payload=dict(sid=sid,label=root.name,files=sf.pack(files),trusted=trusted)
+        sf.save(self.home/'sending.json',payload)
+        self.upload()
+        return sid
+
+    def upload(self):
+        p=self.home/'sending.json'
+        result=self.send('upload',**json.loads(p.read_bytes()))
+        if result.get('error'):raise ValueError(result['error'])
+        p.unlink()
+
+    def deliver(self,sid,job=None):
+        if not sf.ID.fullmatch(sid):raise ValueError('Bad workspace')
+        record=json.loads((self.home/(sid+'.json')).read_bytes())
+        root=Path(record['root'])
+        if [root.stat().st_dev,root.stat().st_ino]!=record['identity']:
+            raise ValueError('Original directory replaced')
+        if job and not sf.ID.fullmatch(job):raise ValueError('Invalid checkpoint')
+        data=self.send('step_download',sid=sid,job=job) if job else self.send('download',sid=sid)
+        files=sf.unpack(data['files'])
+        if data['base']!=record.get('delivered',record['base']) and not (
+            record.get('receipt')==[job,data['base'],data['after']]):raise ValueError('Unexpected checkpoint')
+        if data['after']!=sf.manifest(files):raise ValueError('Wrong snapshot')
+        archive=self.home/'backups'/sid/(job or 'accepted')
+        sf.apply(root,data['base'],files,archive)
+        record.update(delivered=data['after'],receipt=[job,data['base'],data['after']])
+        sf.save(self.home/(sid+'.json'),record)
+        if job:self.send('step_ack',sid=sid,job=job,after=data['after'])
+        else:self.send('ack',sid=sid,after=data['after'])
+
+    def tick(self):
+        if (self.home/'sending.json').exists():self.upload()
+        job=self.send('poll',version=getattr(self,'version','script'),protocol=2,label=socket.gethostname()[:64],**self.path_reply)
+        self.path_reply={}
+        sid=job.get('show')
+        if sid and sf.ID.fullmatch(sid) and (self.home/(sid+'.json')).is_file():
+            self.path_reply=dict(path_id=sid,folder=json.loads((self.home/(sid+'.json')).read_bytes())['root'])
+        if job.get('configure') and hasattr(self,'configure'):self.configure()
+        if job.get('pick'):
+            try:
+                selection=picker()
+                if selection:self.stage(*selection)
+                else:self.send('error',message='Selection cancelled')
+            except Exception as err:
+                self.send('error',message=str(err)[:160] if isinstance(err,ValueError) else 'Folder unavailable')
+        for sid,jid in job.get('steps',[]):
+            try:self.deliver(sid,jid)
+            except (ValueError,FileNotFoundError,PermissionError) as err:
+                self.send('step_conflict',sid=sid,job=jid,message=str(err)[:140] if isinstance(err,ValueError) else 'Local file unavailable')
+        for sid in job.get('ready',[]):
+            try:self.deliver(sid)
+            except (ValueError,FileNotFoundError,PermissionError) as err:
+                self.send('conflict',sid=sid,message=str(err)[:140] if isinstance(err,ValueError) else 'Local file unavailable')
+
+    def loop(self,stop):
+        while not stop.wait(3):
+            try:self.tick()
+            except Exception as err:
+                if type(err).__name__!=self.last_error:print('Companion waiting:',type(err).__name__)
+                self.last_error=type(err).__name__

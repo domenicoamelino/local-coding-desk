@@ -87,9 +87,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (ValueError, TypeError, AttributeError):
             return self.send_error(400)
         srv.count += 1
-        if srv.count > 60:
-            srv.record('blocked', reason='Run request safety budget')
-            return self.send_error(403)
         conn = http.client.HTTPConnection('127.0.0.1', endpoint(srv.cfg), timeout=310)
         sent = False
         try:
@@ -107,10 +104,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header('Content-Type', response.getheader('Content-Type','application/json'))
             self.end_headers()
             sent = True
+            pending=b''
+            usage={}
             while chunk := response.read1(65536):
                 self.wfile.write(chunk)
+                pending+=chunk
+                lines=pending.split(b'\n')
+                pending=lines.pop()[-65536:]
+                for line in lines:
+                    if b'"usage"' in line:
+                        try:
+                            info=json.loads(line.removeprefix(b'data:').strip()).get('usage')
+                            if isinstance(info,dict):usage={k:info[k] for k in ('prompt_tokens','completion_tokens') if type(info.get(k))==int}
+                        except (ValueError,AttributeError):pass
             models = residents(srv.cfg)
-            srv.record('model_reply', number=srv.count, status=response.status,
+            srv.record('model_reply', number=srv.count, status=response.status,usage=usage,
                        seconds=round(time.monotonic()-started,2), available_mib=available(),
                        context=[m.get('context_length') for m in models])
         except (OSError, RuntimeError, http.client.HTTPException, ValueError) as e:

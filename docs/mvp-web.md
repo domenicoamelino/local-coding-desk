@@ -5,7 +5,11 @@ title: MVP.4 Private WebUI and ChatGPT
 
 # Open the private development desk
 
-[Documentation home](index.md) · [Linux engine](mvp-engine.md) · [Expert contract](mvp-expert.md)
+[Private HTTPS and Windows companion](mvp-https.md) · Open Desk without a daily SSH tunnel.
+
+For new or existing laptop projects follow the [folder walkthrough](mvp-folders.md) and [Settings guide](mvp-settings.md). The registered project workflow below remains available.
+
+[Documentation home](index.md) · [Agent Traffic](mvp-traffic.md) · [Linux engine](mvp-engine.md) · [Expert contract](mvp-expert.md)
 
 The browser connects to your own server over SSH. The server runs two separate OpenCode environments. The online Expert uses a ChatGPT subscription to interpret a brief and evaluate concise evidence. The offline developer uses the registered local model and browser tools. The PC-side Codex CLI handoff from MVP.3 remains optional. There is no API-key fallback.
 
@@ -28,6 +32,9 @@ Use a private, trusted Linux x86-64 account and the same source revision on both
 ```sh
 umask 077
 export LCD_HOME="$HOME/.local/share/lcd-engine"
+mkdir -p "$LCD_HOME/web"
+# Dedicated server only. For shared UM870 use config/um870.json instead in both commands below.
+cp -n config/standalone.json "$LCD_HOME/web/folder-profile.json"
 python3 -B tests/test_webdesk.py
 python3 -B apps/server/webdesk.py register --register example "$HOME/desk-sample" examples/engine/plan.json config/standalone.json --trusted-fixture --starter
 sh scripts/engine-web.sh
@@ -56,7 +63,7 @@ The launcher starts the user service on demand, forwards loopback port 18746, ob
 - The online Expert has its own network-enabled runtime and a dedicated account mount. It never mounts the developer workspace. Its Plan agent is configured with denied tool permissions. The developer retains the engine’s local gateway, file permissions and separate offline browser. Never authorize publishing private text in a brief.
 - Activity is polled locally. The dashboard lists the latest 40 WebUI flows. Expert decisions report the token fields provided by OpenCode. These are not a price or a subscription balance. A failed transfer can consume usage. The desk marks the attempt before sending and does not automatically resubmit it.
 - Run folders live at LCD_HOME/runs/JOB. Inspect project, report.json and evidence/runs before accepting output. A failed or expired sign-in can be retried on the desk. If an Expert call fails, verify the account and selected model before starting a fresh request.
-- This milestone supports the existing static web engine and predefined contracts. Arbitrary backend stacks, automatic laptop delivery, and a public HTTPS endpoint are outside this release.
+- This milestone supports the existing static web engine and predefined contracts. Arbitrary backend stacks and a public HTTPS endpoint are outside this release.
 
 ## Live validation
 

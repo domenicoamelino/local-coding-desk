@@ -1,12 +1,18 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Local Coding Desk</title><link rel="stylesheet" href="/app.css"><script defer src="/app.js"></script></head>
-<body><header><b><span>◩</span> Local Coding Desk</b><button class="ghost" id="logout" hidden>Lock desk</button></header>
-<main><p id="error" role="alert"></p><section id="locked"><h2>Private workspace</h2>Open the desk using the SSH launcher on your computer.</section>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Local Coding Desk</title><link rel="stylesheet" href="/app.css"><script defer src="/traffic.js"></script><script defer src="/app.js"></script><script defer src="/preferences.js"></script></head>
+<body><main><p id="error" role="alert"></p>
+<section id="locked"><h2>Private workspace</h2><span id="accessHint">Open the desk using the SSH launcher on your computer.</span><button hidden id="tailLogin">Open with Tailscale</button></section>
 <div id="desk" hidden>
-<div class="intro"><div><small>WORKSPACE</small><h1>Development desk</h1></div><div class="pill">● &nbsp;Private connection</div></div>
-<section><div class="row"><div><small>EXPERT &nbsp; / &nbsp; OPENAI</small><h2 id="status">ChatGPT</h2></div><button id="connect">Sign in with ChatGPT</button></div>
+<aside id="rail"><div class="brand"><svg viewBox="0 0 42 42" width="22" height="22" aria-hidden="true"><rect width="42" height="42" fill="#FF4D00"/><path d="M16 13L8 21L16 29M26 13L34 21L26 29M24 9L18 33" stroke="#FFFFFF" fill="none" stroke-width="3"/></svg>Local Coding Desk</div>
+<button id="newProject" aria-keyshortcuts="N" title="New project (N)">+ New project</button>
+<label class="find"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="5"/><path d="M11 11l4 4"/></svg><input type="search" id="filter" placeholder="Find project or run" aria-label="Filter projects"></label><small>Projects</small><nav id="tree"></nav><div class="foot"><div class="private"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><path d="M8 1l6 2v5q0 4-6 7-6-3-6-7V3zM5 8l2 2 4-4"/></svg><span class="pill"></span></div><button id="logout" hidden><svg width="15" height="15" viewBox="0 0 16 16" stroke="currentColor" fill="none" aria-hidden="true"><rect x="3" y="7" width="10" height="8" rx="1"/><path d="M5 7V5a3 3 0 016 0v2"/></svg>Lock desk</button></div></aside>
+<div id="canvas"><header><button id="toggleRail" aria-controls="rail" aria-expanded="true" aria-label="Toggle projects">☰</button><div id="system">Checking server…</div><button id="prefs"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 2h4l1 3 2 1 3-1 2 4-2 2v2l2 2-2 4-3-1-2 1-1 3h-4l-1-3-2-1-3 1-2-4 2-2v-2L2 9l2-4 3 1 2-1z"/><circle cx="12" cy="12" r="3.5"/></svg>Settings</button><button id="workspace" hidden>← Workspace</button></header>
+<div id="settings" hidden></div>
+<div id="work"><div class="modelRow"><div id="models"></div><details id="account"><summary>ChatGPT connection</summary><section><div class="row"><div><small>EXPERT &nbsp; / &nbsp; OPENAI</small><h2 id="status">ChatGPT</h2></div><button id="connect">Sign in with ChatGPT</button></div>
 <p id="info">Uses your ChatGPT plan through OpenCode. Only individually approved text is shared.</p>
 <div id="device" hidden><p>Open the official sign-in page and enter this temporary code. Never share it in chat.</p><code id="code"></code> <a id="link" target="_blank" rel="noopener noreferrer">Continue to OpenAI ↗</a></div>
 </section>
-<div id="work"></div>
+</details>
+</div></div></div>
+<dialog id="newDialog" aria-labelledby="createTitle"><p id="modalError" role="alert"></p><div class="row"><h2 id="createTitle">New project or request</h2><button class="secondary" id="closeDialog" aria-label="Close">✕</button></div></dialog>
 </div></main></body></html>

@@ -44,7 +44,7 @@ try{
   await delay(400)
  }
  console.log('Authenticated OpenCode ready. Browser connected.')
- const cli=spawn('opencode',['run','--server',address,'--agent','build','--model',config.model,
+ const cli=spawn('opencode',['run','--server',address,'--agent','build','--format','json','--model',config.model,
    '--title','Local Coding Desk development',prompt],{env,stdio:['ignore','inherit','inherit']})
  process.exitCode=(await new Promise(resolve=>cli.on('close',resolve)))??1
 }finally{server.kill();relay.closeAllConnections();relay.close()}
