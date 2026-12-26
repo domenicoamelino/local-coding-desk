@@ -144,6 +144,8 @@ function composer(data,f){
  const key=pid+'-'+(f?.id||'')
  if(key!==editorKey){
    editorKey=key;host.replaceChildren()
+   const notice=el('div',null,host,'approvalNotice')
+   notice.id='approvalNotice';notice.setAttribute('role','status')
    const row=el('div',null,host,'row')
    const mode=choice(row,f?['New change','Continue / Fix']:['New change']);mode.id='changeMode'
    mode.setAttribute('aria-label','Request type')
@@ -163,6 +165,7 @@ function composer(data,f){
    const send=button(line,'Preview request →',async()=>{
      const now=current.library[pid]
      const goal=input.value.trim()
+     if(now.sid&&current.copies.approval)throw Error(laptopPrompt(current.copies))
      if(!goal)throw Error('Describe the change first.')
      const parent=mode.selectedIndex?f.id:null
      const previous=parent&&current.flows.find(x=>x.id===parent)
@@ -176,6 +179,7 @@ function composer(data,f){
      let sid=now.sid
      if(sid&&now.status!=='uploaded'){
        if(!current.copies.online){
+         if(now.status!=='synced')throw Error('Laptop unavailable. Check Windows for a pending folder dialog or reconnect the companion. Your draft is saved in this tab.')
          if(!confirm('Laptop offline. Use the last synchronized server snapshot? Local changes will be checked at delivery.'))return
          sid=(await api('/project',{op:'offline',pid,sid,confirm:sid})).sid
        }else{
@@ -192,10 +196,14 @@ function composer(data,f){
    send.id='sendChange'
    input.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();send.click()}}
  }
+ const pending=p.sid&&data.copies.approval
+ const message=laptopPrompt(data.copies)
+ if($('approvalNotice').textContent!==message)$('approvalNotice').textContent=message
+ $('sendChange').disabled=!!pending
  if(awaiting===pid&&data.copies.issue)awaiting=null
  $('syncFlag').textContent=awaiting===pid?(p.status==='uploaded'?'Folder ready · Click Preview request':'Confirm upload on laptop'):p.sid?(data.copies.issue||p.status+' · '+(data.copies.online?'Laptop connected':'Offline')):'Server repository'
  const correcting=$('changeMode').selectedIndex&&f?.ownerChoice?.can_change
- $('sendChange').textContent=correcting?'Prepare correction →':p.sid&&p.status!=='uploaded'&&data.copies.online?'Refresh folder →':'Preview request →'
+ $('sendChange').textContent=pending?'Waiting for laptop…':correcting?'Prepare correction →':p.sid&&p.status!=='uploaded'&&data.copies.online?'Refresh folder →':'Preview request →'
 }
 
 function isBusyChange(f){return ['running','stopping'].includes(f.lifecycle?.state)}

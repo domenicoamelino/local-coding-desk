@@ -194,7 +194,7 @@ async function refresh(){
  const data=await api('/state')
  if(!data)return
  current=data
- document.querySelector('.pill').textContent='Private / Connected'
+ document.querySelector('.pill').textContent=data.copies?.approval?'Laptop approval pending':'Private / Connected'
  document.querySelector('.pill').title=data.name||'Private server'
  $('desk').hidden=false;$('logout').hidden=false;$('locked').hidden=true
  const a=data.account
@@ -252,6 +252,11 @@ function check(root,label){
  const c=el('input',null,l);c.type='checkbox'
  l.append(' '+label);return c
 }
+function laptopPrompt(c){
+ if(!c?.approval)return ''
+ const text=c.approval==='refresh'?'Refresh project snapshot':'Select or create your project folder'
+ return 'Waiting for laptop approval · Press Alt+Tab on Windows and open “'+text+'”. Confirm or cancel there.'
+}
 let updateFolders=()=>{}
 function create(data){
  const form=el('section',null,modal)
@@ -288,7 +293,9 @@ function create(data){
  updateFolders=(d)=>{
    const copies=d.copies
    device.textContent=(copies.online?copies.device+' connected':'Open the desktop launcher for laptop folders')+' · '+(copies.issue||'Choose a new folder here or use + New change under an existing project.')
-   pick.disabled=!copies.online
+   if(copies.approval)device.textContent=laptopPrompt(copies)
+   device.classList.toggle('approvalNotice',!!copies.approval)
+   pick.disabled=!copies.online||!!copies.approval
    const pending=copies.entries.filter(x=>x.mine&&x.status==='uploaded')
    const next=JSON.stringify(pending)
    if(next===copyKey)return

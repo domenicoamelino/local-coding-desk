@@ -171,7 +171,8 @@ function paintCompanion(){
  const n=$('companionStatus')
  if(!n||!current)return
  const c=current.copies
- n.textContent=[c.device,c.online?'Connected':c.registered?'Waiting for laptop':'Not paired',c.version==='script'?'Script companion':c.version,c.seen?'Last check-in '+date(c.seen):'',c.issue].filter(Boolean).join(' · ')
+ n.classList.toggle('approvalNotice',!!c.approval)
+ n.textContent=[laptopPrompt(c),c.device,c.online?'Connected':c.registered?'Waiting for laptop':'Not paired',c.version==='script'?'Script companion':c.version,c.seen?'Last check-in '+date(c.seen):'',c.issue].filter(Boolean).join(' · ')
  if(c.registered&&$('pairSetup'))$('pairSetup').remove()
 }
 async function settings(){

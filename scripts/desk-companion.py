@@ -36,6 +36,7 @@ def main():
     target=json.loads(settings.read_text(encoding='utf-8-sig'))
     client=companion.Client(home,target['origin'])
     if client.device!=target['device']:raise SystemExit('Device mismatch')
+    client.version='6G.1 script'
     last=None
     last_write=0
     while settings.exists():

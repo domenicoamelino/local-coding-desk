@@ -25,6 +25,7 @@ const path=require('node:path')
  p.setDefaultTimeout(4000)
  await p.getByText('Generate pairing code').click()
  const key=p.getByLabel('Private pairing text')
+ await p.waitForFunction(()=>document.querySelector('[aria-label="Private pairing text"]')?.value?.includes('test-code'))
  assert.equal(await key.inputValue(),'https://fixture.ts.net:8447 test-code')
  data.copies={...data.copies,registered:true,online:true,device:'Synthetic PC'}
  await p.locator('#companionStatus').filter({hasText:'Synthetic PC'}).waitFor()

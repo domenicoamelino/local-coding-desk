@@ -1,5 +1,7 @@
 """Launcher-side device worker. Never accepts laptop paths from the server."""
 import http.client
+import threading
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import os
@@ -36,6 +38,7 @@ def confirm_refresh(root,files,old):
     try:
         now=sf.manifest(files)
         changed=sorted(n for n in set(now)|set(old) if now.get(n)!=old.get(n))
+        ui.attributes('-topmost',True)
         return messagebox.askyesno('Refresh project snapshot',
             f'{root}\nUpload {len(files)} source files to Desk? {len(changed)} changed since the selected version.\n'+
             ', '.join(changed[:12])+'\nExisting runs are preserved. No files will be overwritten here.',parent=ui)
@@ -58,8 +61,32 @@ class Client:
         self.last_error=''
         self.path_reply={}
 
+    @contextmanager
+    def waiting(self,kind,interval=4):
+        # A separate connection reports presence only. Never poll for work here.
+        done=threading.Event()
+        def pulse():
+            while not done.is_set():
+                try:
+                    self.send('heartbeat',pending=kind)
+                    sf.save(self.home/'companion-status.json',dict(pid=os.getpid(),state='approval',pending=kind,time=time.time()))
+                except Exception:
+                    pass  # A transient outage must not answer or dismiss the dialog.
+                if done.wait(interval):return
+        thread=threading.Thread(target=pulse,daemon=True)
+        thread.start()
+        try:yield
+        finally:
+            done.set()
+            thread.join()
+            try:
+                self.send('heartbeat',pending='')
+                sf.save(self.home/'companion-status.json',dict(pid=os.getpid(),state='connected',time=time.time()))
+            except Exception:pass
+
     def send(self,op,**kw):
-        conn=http.client.HTTPSConnection(self.origin[8:],timeout=30) if self.remote else http.client.HTTPConnection('127.0.0.1',18746,timeout=30)
+        timeout=4 if op=='heartbeat' else 30
+        conn=http.client.HTTPSConnection(self.origin[8:],timeout=timeout) if self.remote else http.client.HTTPConnection('127.0.0.1',18746,timeout=timeout)
         try:
             conn.request('POST','/device',json.dumps(dict(op=op,secret=self.secret,**kw)).encode(),
                          {'Content-Type':'application/json','Origin':self.origin})
@@ -81,14 +108,15 @@ class Client:
         record=self.record(request['sid'])
         root=Path(record['root'])
         if request.get('replace'):
-            picked=picker()
+            with self.waiting('replace'):picked=picker()
             if not picked:raise ValueError('Folder change cancelled')
             return self.stage(*picked,request=request)
         st=root.stat()
         if [st.st_dev,st.st_ino]!=record['identity']:raise ValueError('Original folder replaced. Choose a new folder explicitly.')
         files,_=sf.scan(root)
-        if not confirm_refresh(root,files,record.get('delivered',record['base'])):
-            raise ValueError('Snapshot cancelled')
+        with self.waiting('refresh'):
+            if not confirm_refresh(root,files,record.get('delivered',record['base'])):
+                raise ValueError('Snapshot cancelled')
         return self.stage(root,files,record['trusted'],request=request)
 
     def stage(self,root,files,trusted=False,request=None):
@@ -155,7 +183,7 @@ class Client:
         if job.get('configure') and hasattr(self,'configure'):self.configure()
         if job.get('pick'):
             try:
-                selection=picker()
+                with self.waiting('pick'):selection=picker()
                 if selection:self.stage(*selection)
                 else:self.send('error',message='Selection cancelled')
             except Exception as err:

@@ -106,7 +106,7 @@ def manage(device,b,registry):
         if op not in ('refresh','replace'):raise ValueError('Unknown project action')
         d=ws.devices.get(device,{})
         if time.time()-d.get('seen',0)>20 or not d.get('projects'):raise ValueError('Connect the updated companion first')
-        if d.get('refresh'):raise ValueError('Another folder request is waiting')
+        ws.available(d)
         local=item['sid']
         if item.get('origin') and not item.get('last_sync'):
             local=item['origin']

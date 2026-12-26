@@ -31,15 +31,27 @@ def update(item,**changes):
     sf.save(meta(item['sid']),item)
 
 
+def approval(d):
+    return d.get('approval') if time.time()-d.get('pulse',0)<20 else None
+
+def available(d):
+    if approval(d) or d.get('pick') or d.get('refresh'):
+        raise ValueError('Waiting for laptop approval. Check the Windows companion first.')
+
 def device(b):
     key=sf.digest(b['secret'].encode())
     if not (e.ROOT/'web/devices'/key).is_file():raise ValueError('Pair via SSH')
     with mutex:
         d=devices.setdefault(key,{})
-        d['seen']=time.time()
         op=b['op']
+        if op=='heartbeat':
+            if b.get('pending') not in ('','refresh','replace','pick'):raise ValueError('Invalid approval')
+            d.update(seen=time.time(),pulse=time.time(),approval=b['pending'] or None)
+            return {}
+        d['seen']=time.time()
         if op=='identify':return pr.identify(key,b['bindings'])
         if op=='poll':
+            d.pop('approval',None)
             d['projects']=b.get('projects') is True
             extra={}
             if d['projects']:
@@ -125,6 +137,7 @@ def selected(device_id,sid):
 def pick(key):
     with mutex:
         if not key or time.time()-devices.get(key,{}).get('seen',0)>20:raise ValueError('Reopen with the desktop launcher')
+        available(devices[key])
         devices[key].pop('error',None)
         devices[key]['pick']=True
     return {}
@@ -178,7 +191,7 @@ def summary(key,full=False):
             entries.append(row)
         disk=shutil.disk_usage(e.ROOT if e.ROOT.exists() else Path.home())
         d=devices.get(key,{})
-        return dict(entries=sorted(entries,key=lambda r:-r['created']),online=time.time()-d.get('seen',0)<20,
+        return dict(approval=approval(d),entries=sorted(entries,key=lambda r:-r['created']),online=time.time()-d.get('seen',0)<20,
                     device=d.get('label'),projects=d.get('projects'),version=d.get('version'),seen=d.get('seen'),issue=d.get('error'),free=disk.free,total=disk.total)
 
 

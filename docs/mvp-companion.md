@@ -26,7 +26,11 @@ An offline paired device is different from an unpaired device. The Desk sees ser
 
 For a standalone installation, quit from the tray before running a newer trusted installer. The same profile reuses its pairing. Select **Reconnect** to skip the wait between attempts. **Quit** exits until the next sign-in. **Disable startup and quit** removes this application's matching user Run entry. To uninstall, then remove DeskCompanion.exe from `%LOCALAPPDATA%\LocalCodingDesk\Companion`. Preserve the other files for recovery. They include a private device secret, folder bindings and backups. Do not copy them to another PC or Git.
 
-Polls normally occur every three seconds, with a ten-second retry after connection failure. A busy native picker can delay a heartbeat. Reopen Devices & sync to refresh the folder list. If the Tailscale address changes, review the server binding before pairing again. New pairings use the requesting address. Do not rotate or delete bindings during delivery.
+Polls normally occur every three seconds, with a ten-second retry after connection failure. In companion 6G.1 and later a separate connection reports a pending Windows decision every four seconds during folder selection, replacement and snapshot confirmation. It sends only the pending operation type with the device credential. It cannot grant permissions, consume jobs or deliver files. After 20 seconds without contact the Desk reports the laptop offline.
+
+When **Waiting for laptop approval** appears, use Alt+Tab on the paired Windows PC. Review the folder and changed files in **Refresh project snapshot** or finish the folder picker. Confirm or cancel locally. Duplicate folder actions are blocked while waiting. Your prompt stays in the current tab. After a successful refresh, select **Preview request**. The Windows decision never grants Expert, Build or delivery consent.
+
+For upgrades, finish open prompts and transfers first. Restart a script companion from its existing shortcut after updating the repository. For packaged installs, quit the tray worker and use the updated trusted installer. Do not start a second worker while a decision is open. Reopen Devices & sync to refresh the folder list. If the Tailscale address changes, review the server binding before pairing again. New pairings use the requesting address. Do not rotate or delete bindings during delivery.
 
 ## Operator installation
 

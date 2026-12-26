@@ -26,6 +26,43 @@ class Laptop(unittest.TestCase):
         self.after={'index.html':b'new','assets/app.js':b'updated','new.css':b'new'}
         self.arc=self.d/'archive'
 
+    def test_waiting_heartbeat(self):
+        import time,threading
+        seen=threading.Event()
+        send=self.client.send
+        pulses=[]
+        def record(op,**kw):
+            self.assertEqual(op,'heartbeat')
+            result=send(op,**kw)
+            pulses.append(kw['pending'])
+            if len(pulses)>=3:seen.set()
+            return result
+        self.client.send=record
+        d=ws.devices[self.key]
+        d['seen']=time.time()-30
+        d['show']='test'
+        with self.client.waiting('refresh',.03):
+            self.assertTrue(seen.wait(3))
+            state=ws.summary(self.key)
+            self.assertTrue(state['online'])
+            self.assertEqual(state['approval'],'refresh')
+            self.assertIsNone(ws.summary('other')['approval'])
+            with self.assertRaises(ValueError):ws.pick(self.key)
+            self.assertEqual(d['show'],'test')
+        self.assertIsNone(ws.summary(self.key)['approval'])
+        self.assertEqual(pulses[-1],'')
+        self.assertEqual(ws.records(),[])
+
+    def test_waiting_expiry(self):
+        import time
+        with self.assertRaises(ValueError):self.client.send('heartbeat',pending='approve')
+        for kind in ('pick','refresh','replace'):
+            self.client.send('heartbeat',pending=kind)
+            self.assertEqual(ws.summary(self.key)['approval'],kind)
+            ws.devices[self.key].update(pulse=time.time()-21,seen=time.time()-21)
+            self.assertIsNone(ws.summary(self.key)['approval'])
+            self.assertFalse(ws.summary(self.key)['online'])
+
     def seed(self):
         for n,b in self.before.items():sf.atomic(self.pc/n,b)
         return self.client.stage(self.pc,self.before)

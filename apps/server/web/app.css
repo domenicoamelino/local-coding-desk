@@ -207,3 +207,6 @@ article p{white-space:pre-wrap}
 .changeClock{font:12px monospace;margin-left:6px}
 @media(prefers-reduced-motion:no-preference){.hotRun:before{animation:runPulse 1.4s infinite}}
 @keyframes runPulse{50%{box-shadow:0 0 0 5px #ef580040}}
+
+.approvalNotice:not(:empty){border-left:4px solid #df5900;background:#fff0d6;color:#582500;padding:9px 12px;font-size:14px;font-weight:600;line-height:1.4;margin-bottom:8px}
+.approvalNotice:empty{display:none}
