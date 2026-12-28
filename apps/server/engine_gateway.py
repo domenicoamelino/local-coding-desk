@@ -50,6 +50,11 @@ def payload(body, dev):
         raise ValueError('Unexpected inference request')
     result = {k: body[k] for k in ('model','messages','tools','tool_choice','stream','stream_options',
                                    'temperature','top_p','stop','response_format') if k in body}
+    if dev['model']=='qwen3coder-opencode:128k':
+        for msg in body['messages']:
+            content=msg.get('content')
+            if isinstance(content,list) and any(x.get('type')!='text' for x in content):
+                raise ValueError('Coder supports text only')
     result['max_tokens'] = dev['output']
     return result
 

@@ -20,7 +20,7 @@ Use the same Desk revision on both computers. Install Python 3.12+ with Tk and O
 
 ## What travels
 
-The launcher transfers a filtered source snapshot, up to 150 files and 8 MiB total. The supported types include HTML, CSS, JS, MJS, TS, JSX, TSX, JSON, Python, Markdown, MDX, text, common web images and fonts. A supported file type does not imply a working compiler or backend. Keep the request under 1,600 characters. A large file list may exceed the compact planning budget.
+The launcher transfers a filtered source snapshot, up to 150 files and 8 MiB total. The supported types include HTML, CSS, JS, MJS, TS, JSX, TSX, JSON, Python, Markdown, MDX, text, common web images and fonts. A supported file type does not imply a working compiler or backend. Requests support up to 10,000 characters. Check the [Expert budget and draft editor](mvp-briefs.md) before sharing.
 
 Git history, hidden files, dependencies and sensitive filenames are excluded or rejected. Avoid links and unusual filenames. Review the folder yourself because secrets embedded in ordinary files can escape detection. The server receives source files. The online Expert receives only the approved summaries. Keep screenshots local.
 

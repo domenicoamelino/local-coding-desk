@@ -98,17 +98,25 @@ def device(b):
             d.pop('error',None)
             return {}
         item=e.read(p)
+        if item['device']==key and op=='ancestor':
+            t=transfer(item)
+            if not t or t['state']!='pending' or not item.get('merge') or not item.get('claimed'):
+                raise ValueError('No approved merge')
+            return ancestor(item)
         if item['device']==key and op=='origin' and item.get('origin'):
             return dict(sid=item['origin'],base=item.get('origin_base',item['base']))
         if item['device']==key and op.startswith('step_'):return step_device(item,b)
         if item['device']!=key or item['status']!='pending':raise ValueError('Delivery unavailable')
         if op=='conflict':
-            update(item,status='conflict',issue=b['message'])
+            update(item,status='conflict',claimed=False,merge=False,issue=b['message'][:400])
             return {}
         if op=='ack':
             if item['after']!=b['after']:raise ValueError('Missing verification')
             now=time.time()
-            update(item,status='synced',finished=now,last_sync=dict(job=item.get('accepted_job','final'),finished=now))
+            if item.get('merge') and b.get('merged'):
+                update(item,status='merged',resolution='Merged locally · refresh from this PC for the next change',claimed=False,merge=False,issue='')
+                return {}
+            update(item,status='synced',claimed=False,merge=False,finished=now,last_sync=dict(job=item.get('accepted_job','final'),finished=now))
             return {}
         if op=='download':
             import administration
@@ -124,7 +132,8 @@ def device(b):
                 permissions(verify_step(item,job.name,flow['digest'],item['after']))
             elif flow['phase']!='owner_review' or not info['passed']:raise ValueError('Evidence changed')
             if item['after']!=e.inventory(job/'project'):raise ValueError('Evidence changed')
-            return dict(base=item.get('delivered',item['base']),after=item['after'],files=sf.pack({n:(job/'project'/n).read_bytes() for n in item['after']}))
+            update(item,claimed=True)
+            return dict(attempt=item.get('attempt',0),merge=item.get('merge',False),base=item.get('delivered',item['base']),after=item['after'],files=sf.pack({n:(job/'project'/n).read_bytes() for n in item['after']}))
         raise ValueError('Unknown action')
 
 
@@ -151,6 +160,7 @@ def finish(home,flow):
         job=e.locate(flow['runs'][-1])
         approval=e.read(job/'approval.json')
         if copy['flow']!=home.name or approval['digest']!=flow['digest']:raise ValueError('Wrong delivery')
+        if copy.get('step',{}).get('state') in ('merged','manual','terminated'):return
         schedule(copy)
         if copy.get('step',{}).get('job')==job.name:
             update(copy,accepted_job=job.name,status='synced' if job.name in copy.get('completed',[]) else 'working')
@@ -185,7 +195,7 @@ def summary(key,full=False):
             if row['mine']:
                 sid,folder,when=devices.get(key,{}).get('path',(None,None,0))
                 if sid==i['sid'] and time.time()-when<60:row['folder']=folder
-                row.update(pid=pr.pid(i),refresh_id=i.get('refresh_id'),step=i.get('step'),last_sync=i.get('last_sync'))
+                row.update(transfer=transfer(i),resolution=i.get('resolution'),pid=pr.pid(i),refresh_id=i.get('refresh_id'),step=i.get('step'),last_sync=i.get('last_sync'))
             if full:
                 row.update(bytes=size(i),folders=[str(p) for p in paths(i)])
             entries.append(row)
@@ -195,10 +205,48 @@ def summary(key,full=False):
                     device=d.get('label'),projects=d.get('projects'),version=d.get('version'),seen=d.get('seen'),issue=d.get('error'),free=disk.free,total=disk.total)
 
 
+def transfer(i):
+    step=i.get('step') or {}
+    checkpoint=step.get('state') in ('pending','conflict','terminated') and i['status']=='working'
+    state=step.get('state') if checkpoint else i['status']
+    if state not in ('pending','conflict','terminated'):return
+    job=step['job'] if checkpoint else i.get('accepted_job','final')
+    issue=(step if checkpoint else i).get('issue','')
+    target=i['step_after'] if checkpoint else i['after']
+    return dict(job=job,state=state,issue=issue,checkpoint=checkpoint,claimed=bool(i.get('claimed')),
+                files=changes(i.get('delivered',i['base']),target),
+                proof=e.fingerprint([i['sid'],job,state,target,issue,i.get('attempt',0),i.get('claimed')]))
+
+def recover(i,b):
+    t=transfer(i)
+    if not t or b.get('proof')!=t['proof'] or b.get('confirm') is not True:
+        raise ValueError('Transfer changed. Open sync details again.')
+    op=b['op']
+    if t['state']=='pending' and i.get('claimed'):
+        raise ValueError('The companion has started delivery. Reconnect it to finish safely.')
+    if op=='merge-transfer' and t['state']!='conflict':raise ValueError('No conflict')
+    state='terminated' if op=='end-transfer' else 'pending'
+    fields=dict(merge=op=='merge-transfer',claimed=False,attempt=i.get('attempt',0)+1,issue='')
+    if t['checkpoint']:
+        fields['step']=dict(i['step'],state=state,issue='')
+    else:fields['status']=state
+    update(i,**fields)
+    return {}
+
+def ancestor(i):
+    base=i.get('delivered',i['base'])
+    root=meta(i['sid']).parent/'source'
+    if base!=i['base']:
+        root=e.locate(i['last_sync']['job'])/'project'
+    files={n:sf.safe(root,n).read_bytes() for n in base}
+    if sf.manifest(files)!=base:raise ValueError('Original snapshot changed')
+    return dict(files=sf.pack(files))
+
 def manage(key,b):
     with mutex:
         i=selected(key,b['sid'])
         op=b['op']
+        if op in ('merge-transfer','end-transfer','restart-transfer'):return recover(i,b)
         if op=='show-folder':
             devices[key]['show']=i['sid']
             return {}
@@ -249,7 +297,7 @@ def verify_step(item,jid,digest,after):
 
 
 def schedule(item):
-    if item['status']!='working' or item.get('step',{}).get('state') in ('pending','conflict'):return
+    if item['status']!='working' or item.get('step',{}).get('state') in ('pending','conflict','terminated','merged','manual'):return
     home=e.ROOT/'expert'/item['flow']
     if (home/'frozen.json').exists() or (home/'stopping').exists():return
     grants=e.read(home/'web.json').get('step_grants',{})
@@ -278,7 +326,7 @@ def request_step(key,home,flow,b):
         job=e.locate(jid)
         if (b.get('consent') is not True or i['flow']!=home.name or i['status']!='working'
             or b.get('digest')!=flow['digest'] or not (job/'report.json').exists()
-            or jid in i.get('completed',[]) or i.get('step',{}).get('state') in ('pending','conflict')):
+            or jid in i.get('completed',[]) or i.get('step',{}).get('state') in ('pending','conflict','terminated','manual','merged')):
             raise ValueError('Review the current attempt first')
         import controller
         controller.evidence(job,flow)
@@ -295,15 +343,21 @@ def step_device(i,b):
     if s['state']!='pending' or b['job']!=s['job']:raise ValueError('Stale checkpoint')
     after=i['step_after']
     if b['op']=='step_conflict':
-        update(i,step=dict(s,state='conflict',issue=b['message'][:160]))
+        update(i,claimed=False,merge=False,step=dict(s,state='conflict',issue=b['message'][:400]))
     elif b['op']=='step_download':
         diff=verify_step(i,s['job'],s['digest'],after)
         permissions(diff)
         root=e.locate(s['job'])/'project'
-        return dict(base=i.get('delivered',i['base']),after=after,files=sf.pack({n:sf.safe(root,n).read_bytes() for n in after}))
+        update(i,claimed=True)
+        return dict(attempt=i.get('attempt',0),merge=i.get('merge',False),base=i.get('delivered',i['base']),after=after,files=sf.pack({n:sf.safe(root,n).read_bytes() for n in after}))
     elif b['op']=='step_ack' and after==b['after']:
+        if i.get('merge') and b.get('merged'):
+            update(i,step=dict(s,state='merged',issue=''),merge=False,claimed=False,issue='',
+                   resolution='Merged locally · refresh from this PC for the next change',
+                   completed=i.get('completed',[])+[s['job']])
+            return {}
         done=dict(s,state='synced',finished=time.time(),issue='')
-        update(i,issue='',step=done,delivered=after,completed=i.get('completed',[])+[s['job']],last_sync=done,
+        update(i,claimed=False,merge=False,issue='',step=done,delivered=after,completed=i.get('completed',[])+[s['job']],last_sync=done,
                status='synced' if i.get('accepted_job')==s['job'] else 'working')
     else:raise ValueError('Invalid checkpoint acknowledgement')
     return {}

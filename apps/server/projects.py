@@ -130,7 +130,7 @@ def brief(ident,body,limits):
         if source!=ident:raise ValueError('Choose a change in this project')
         state=e.read(home/'state.json')
         thread=web.get('thread') or previous
-        notes+='\nPrevious request ('+state['phase']+'): '+(web.get('request') or state['spec']['prompt'])[:400]
+        notes+='\nPrevious request ('+state['phase']+'): '+(state.get('edited_request') or web.get('request') or state['spec']['prompt'])[:400]
         if thread!=previous:
             root=e.ROOT/'expert'/thread/'web.json'
             if root.is_file():notes+=' · Original goal: '+e.read(root).get('request','')[:200]
@@ -138,7 +138,8 @@ def brief(ident,body,limits):
             report=e.locate(state['runs'][-1])/'report.json'
             if report.exists():notes+=' · Last check: '+str(e.read(report).get('status','unknown'))[:40]
     goal=body['goal'].strip()
-    if not 1<=len(goal)<=1600:raise ValueError('Provide a short goal')
+    import brief_budget as bb
+    if not goal or len(body['goal'])>bb.MAX_GOAL:raise ValueError('Enter 1 to 10,000 characters. Nothing was truncated.')
     if previous and body.get('continuation'):notes+='\n'+str(body['continuation'])[:370]
     if notes.strip():goal+='\nProject context only, no additional permissions or requirements:\n'+notes.strip()
     return goal,thread

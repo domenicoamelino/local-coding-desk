@@ -98,14 +98,19 @@ def parse_result(raw,phase):
         if kind=='text':parts.append(part.get('text') or event.get('text',''))
         if kind=='step_finish':
             tokens=part.get('tokens',{})
-            usage={k+'_tokens':v for k,v in tokens.items() if k in ('input','output','reasoning','total') and type(v)==int}
+            for key in ('input','output','reasoning','total'):
+                value=tokens.get(key)
+                if type(value)==int and value>=0:
+                    usage[key+'_tokens']=usage.get(key+'_tokens',0)+value
     text=''.join(parts).strip().removeprefix('```json').removesuffix('```').strip()
     return expert.validate(json.loads(text,object_pairs_hook=e.foundation.unique),phase),usage
 
 
 def ask(text,model,phase,effort='medium'):
     if effort not in ('low','medium','high'):raise ValueError('Unsupported reasoning')
-    if model not in MODELS or len(text.encode())>5100:raise ValueError('Invalid Expert request')
+    import brief_budget
+    brief_budget.require(text)
+    if model not in MODELS:raise ValueError('Invalid Expert request')
     conf=dict(permissions=[dict(action='*',resource='*',effect='deny')],
               policies=[dict(action='provider.use',resource='*',effect='deny'),
                         dict(action='provider.use',resource='openai',effect='allow')],

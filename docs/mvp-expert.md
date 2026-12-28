@@ -95,7 +95,7 @@ An accept requires the local gates to pass again on import. The result is owner_
 ## Usage controls
 
 - One planning request and normally one review per completed Build. At most four decisions with two corrections. Progress checks, timers and browser retries are local.
-- The application prompt is limited to 4,800 UTF-8 bytes. The client asks for under 110 words and rejects messages over 1,050 characters. These limits do not cap provider-side tokens or subscription usage.
+- The standalone CLI handoff retains a 4,800-byte ceiling. The WebUI uses a [configurable estimated input budget](mvp-briefs.md). The client asks for under 110 words and rejects messages over 1,050 characters. These limits do not cap provider-side tokens or subscription usage.
 - The status command totals CLI-reported token fields. Cached inputs are included in total inputs. Missing usage is unknown. A failed transfer can consume usage even without a reply. This integration provides no monetary ceiling or background billing.
 - The server stores private state under LCD_HOME/expert/FLOW and runtime evidence under LCD_HOME/runs/JOB. Keep both out of source control. No listener or scheduled cloud service is installed.
 

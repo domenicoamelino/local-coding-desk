@@ -11,6 +11,54 @@ import time
 import syncfiles as sf
 
 
+def merge_text(name,original,local,incoming):
+    """Combine disjoint line edits only. Never write conflict markers."""
+    from difflib import SequenceMatcher
+    if local==incoming:return local
+    if Path(name).suffix.lower() not in {'.js','.css','.html','.mjs','.json','.ts','.tsx','.txt','.md','.py','.jsx'}:
+        raise ValueError('Manual merge required for '+name)
+    rows=[]
+    for data in (original,local,incoming):
+        if len(data)>524288 or b'\0' in data or data.count(b'\n')>5000:
+            raise ValueError('Manual merge required for '+name)
+        try:rows.append(data.decode('utf8').splitlines(True))
+        except UnicodeError:raise ValueError('Expected UTF-8 text in '+name) from None
+    base=rows[0]
+    def edits(other):
+        return [(a,b,other[c:d]) for tag,a,b,c,d in SequenceMatcher(None,base,other,autojunk=False).get_opcodes() if tag!='equal']
+    ours=edits(rows[1])
+    changes=ours.copy()
+    for a,b,lines in edits(rows[2]):
+        if (a,b,lines) in ours:continue
+        for c,d,_ in ours:
+            if max(a,c)<min(b,d) or (a==b or c==d) and max(a,c)<=min(b,d):
+                raise ValueError(f'Overlapping edits in {name} near original line {a+1}. Reconcile locally or start fresh.')
+        changes.append((a,b,lines))
+    for a,b,lines in sorted(changes,reverse=True):base[a:b]=lines
+    return ''.join(base).encode()
+
+def reconcile(root,base,original,files):
+    if sf.linked(root) or root.resolve()!=root:raise ValueError('Folder moved')
+    if sf.manifest(original)!=base:raise ValueError('Merge base mismatch')
+    localbase=base.copy()
+    result=files.copy()
+    final=sf.manifest(files)
+    for name in sorted(set(base)|set(final)):
+        if base.get(name)==final.get(name):continue
+        p=sf.safe(root,name)
+        if not p.exists():
+            if name in base and name in files:raise ValueError('Locally deleted '+name+'. Restore it or start fresh.')
+            continue
+        if p.stat().st_size>sf.LIMIT:raise ValueError('File too large '+name)
+        local=p.read_bytes()
+        digest=sf.digest(local)
+        if digest in (base.get(name),final.get(name)):continue
+        if name not in original or name not in files:raise ValueError('Create or delete conflict in '+name)
+        result[name]=merge_text(name,original[name],local,files[name])
+        localbase[name]=digest
+    if sum(map(len,result.values()))>sf.LIMIT:raise ValueError('Merged folder exceeds 8 MiB')
+    return localbase,result
+
 def picker():
     import tkinter as tk
     from tkinter import filedialog,messagebox
@@ -156,11 +204,26 @@ class Client:
             record.get('receipt')==[job,data['base'],data['after']]):raise ValueError('Unexpected checkpoint')
         if data['after']!=sf.manifest(files):raise ValueError('Wrong snapshot')
         archive=self.home/'backups'/sid/(job or 'accepted')
-        sf.apply(root,data['base'],files,archive)
-        record.update(delivered=data['after'],receipt=[job,data['base'],data['after']])
-        sf.save(self.home/(sid+'.json'),record)
-        if job:self.send('step_ack',sid=sid,job=job,after=data['after'])
-        else:self.send('ack',sid=sid,after=data['after'])
+        extra={}
+        if data.get('merge'):
+            # Retain a deterministic plan for a lost acknowledgement or partial write.
+            key=sf.digest(json.dumps([data['base'],data['after'],data['attempt']],sort_keys=True).encode())
+            archive=archive/('merge-'+key)
+            plan=archive/'plan.json'
+            if not plan.exists():
+                original=sf.unpack(self.send('ancestor',sid=sid)['files'])
+                before,merged=reconcile(root,data['base'],original,files)
+                sf.save(plan,dict(before=before,files=sf.pack(merged)))
+            saved=json.loads(plan.read_bytes())
+            merged=sf.unpack(saved['files'])
+            sf.apply(root,saved['before'],merged,archive)
+            if sf.manifest(merged)!=data['after']:extra['merged']=True
+        else:sf.apply(root,data['base'],files,archive)
+        if not extra:
+            record.update(delivered=data['after'],receipt=[job,data['base'],data['after']])
+            sf.save(self.home/(sid+'.json'),record)
+        if job:self.send('step_ack',sid=sid,job=job,after=data['after'],**extra)
+        else:self.send('ack',sid=sid,after=data['after'],**extra)
 
     def tick(self):
         if (self.home/'sending.json').exists():self.upload()

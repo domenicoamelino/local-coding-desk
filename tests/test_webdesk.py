@@ -50,7 +50,7 @@ class Desk(unittest.TestCase):
         def request(path,data=None,cookie='',host=w.HOST,origin='http://'+w.HOST):
             conn=http.client.HTTPConnection(*server.server_address,timeout=4)
             conn.request('POST' if data else 'GET',path,json.dumps(data) if data else None,
-                         {'Host':host,'Origin':origin,'Content-Type':'application/json','Cookie':cookie})
+                         {'User-Agent':'Windows NT','Host':host,'Origin':origin,'Content-Type':'application/json','Cookie':cookie})
             r=conn.getresponse()
             r.read()
             conn.close()

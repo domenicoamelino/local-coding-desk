@@ -5,6 +5,8 @@ title: Private HTTPS and laptop sync
 
 # Open Local Coding Desk over Tailscale
 
+[MVP.6H - Expert budgets, editing and phone access](mvp-briefs.md)
+
 [Windows setup, pairing and execution monitoring](mvp-companion.md) · MVP.6C
 
 Connect Tailscale and visit the HTTPS address printed during setup. Choose **Open with Tailscale**. Use **Lock desk** when finished. The tab holds an eight-hour session scoped to its tailnet address. Refreshing keeps the session. A Desk restart requires signing in again. ChatGPT account linking is separate.

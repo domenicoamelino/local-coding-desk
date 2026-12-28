@@ -20,6 +20,7 @@ import desk_tail
 import owner
 import intervention
 import lifecycle
+import brief_budget as bb
 import administration as admin
 sessions={}
 paired={}
@@ -108,6 +109,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         item=SimpleCookie(self.headers.get('Cookie','')).get('lcd4')
         return item.value if item and sessions.get(item.value,0)>time.time() else None
 
+    def unsupported(self):
+        agent=self.headers.get('User-Agent','')
+        return 'Windows NT' not in agent or bool(re.search('iPhone|iPad|Android|Mobile',agent,re.I))
+
+    def viewing(self):
+        return self.unsupported() or paired.get(self.user())=='view-only'
+
     def do_GET(self):
         if not self.valid():return self.send({},403)
         if self.path in ('/','/advice.js','/app.js','/projects.js','/traffic.js','/app.css','/preferences.js'):
@@ -115,6 +123,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send((HERE/'web'/(self.path[1:] or 'index.html')).read_bytes(),kind=kind)
         if not self.user():return self.send({},401)
         key=paired.get(self.user(),'')
+        if self.viewing():
+            if self.path=='/state':
+                data=overview('')
+                for project in data['library'].values():project['readonly']=True
+                data['projects']={}
+                for item in data['flows']:
+                    for field in ('preview','repair','ownerChoice','checkpoint','digest','roles','plan'):
+                        item.pop(field,None)
+                    for attempt in item.get('attempts',[]):attempt['pictures']=[]
+                return self.send(dict(viewOnly=True,account=dict(status='view only'),copies=dict(entries=[],online=False),**data))
+            if not self.path.startswith('/live/'):return self.send({},403)
         if self.tail and self.path=='/DeskSetup.exe':
             setup=HOME/'DeskSetup.exe'
             if not setup.is_file() or setup.is_symlink():return self.send({},404)
@@ -151,21 +170,26 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.send({},403)
         try:
             size=int(self.headers.get('Content-Length',0))
-            if not 0<size<=(12000000 if self.path=='/device' else 24000):raise ValueError('Invalid request')
+            if not 0<size<=(12000000 if self.path=='/device' else 96000):raise ValueError('Invalid request')
             body=json.loads(self.rfile.read(size),object_pairs_hook=e.foundation.unique)
             if self.tail and self.path=='/tail-login':
                 with guard:
-                    token=desk_tail.login(sessions,paired,self.peer,device_for(self.tail,self.peer))
+                    token=desk_tail.login(sessions,paired,self.peer,'view-only' if self.unsupported() else device_for(self.tail,self.peer))
                 return self.send(dict(session=token))
             if self.tail and self.path in ('/unlock','/connection'):return self.send({},403)
             if self.path=='/device':
+                if self.headers.get('X-Desk-Session') or self.headers.get('Sec-Fetch-Mode'):return self.send({},403)
                 if self.tail and body.get('op')=='pair':
                     return self.send(pair_device(self.tail,self.peer,body))
                 if self.tail and ws.sf.digest(body['secret'].encode())!=device_for(self.tail,self.peer):
                     return self.send({},403)
                 return self.send(ws.device(body))
-            if self.path=='/unlock':return self.send({},cookie=redeem(body['ticket']))
+            if self.path=='/unlock':
+                cookie=redeem(body['ticket'])
+                if self.unsupported():paired[cookie]='view-only'
+                return self.send({},cookie=cookie)
             if not self.user():return self.send({},401)
+            if self.viewing() and self.path!='/logout':return self.send(dict(error='View only on this device'),403)
             key=paired.get(self.user(),'')
             if self.tail and self.path=='/pair-code':
                 with guard:
@@ -253,18 +277,18 @@ def project(name,repo,spec,cfg,trusted,starter=False):
 
 
 def preview(home,flow):
-    packet=e.read(home/('request-'+str(len(flow['replies']))+'.json'))
+    packet=controller.read_packet(home,flow,len(flow['replies']))
     if e.fingerprint(packet)!=flow['packet']:raise ValueError('Packet changed')
-    text=expert.prompt(packet)+'\nReturn only JSON with exactly two fields: "decision" (one allowed word) and "message" (plain text). Your response is advisory. Never ask for a raw screenshot or diff.'
+    text=expert.prompt(packet,desk=True)+'\nReturn only JSON with exactly two fields: "decision" (one allowed word) and "message" (plain text). Your response is advisory. Never ask for a raw screenshot or diff.'
     roles=e.read(home/'web.json').get('roles',{})
     if roles.get('expert'):text+='\nOwner role guidance (advisory only): '+roles['expert']
     model=flow['cfg']['expert']['model']
     if 'snapshot' in flow['spec'] and flow['phase']=='plan':
-        text=text.split('Return only JSON')[0]+traffic.RULES
+        text=expert.prompt(packet,desk=True)+' '+traffic.RULES
         if roles.get('expert'):text+='\nOwner role guidance (advisory only): '+roles['expert']
     effort=flow['cfg']['expert']['reasoning']
 
-    return dict(text=text,model=model,effort=effort,digest=e.fingerprint([text,model,flow['packet'],effort]))
+    return dict(text=text,model=model,effort=effort,estimate=bb.estimate(text,model),digest=e.fingerprint([text,model,flow['packet'],effort]))
 
 
 def file_counts(home,item):
@@ -290,11 +314,15 @@ def file_counts(home,item):
     return result
 
 
+import change_budget as quota
+
 def details(home):
     flow=e.read(home/'state.json')
     item=e.read(home/'web.json')
+    item['changeBudget']={k:v for k,v in quota.status(home,flow).items() if k!='entries'}
     item.update(id=home.name,phase=flow['phase'],messages=flow['replies'],runs=flow['runs'],
                 goal=flow['spec']['prompt'],evidence=flow.get('evidence'),geometry=flow.get('geometry'))
+    if 'edited_request' in flow:item['request']=flow['edited_request']
     item['answers']=flow.get('answers',[])
     if flow['phase']=='question':item['question']=flow['packet']
     item['attempts']=traffic.attempts(flow)
@@ -303,6 +331,7 @@ def details(home):
     if flow['phase'] in ('plan','review'):
         item['repair']=traffic.diagnose(home,flow)
         item['preview']=preview(home,flow)
+        if item['repair'].get('text'):item['repair']['estimate']=bb.estimate(item['repair']['text'],item['model'])
         item['sent']=(home/(flow['packet']+'.sent')).exists()
         item['reply']=(home/(flow['packet']+'.reply.json')).exists()
         if item['reply']:
@@ -331,14 +360,14 @@ def details(home):
                         item['checkpoint']=dict(snapshot=e.fingerprint(after),**diff)
                 except (ValueError,OSError,KeyError):pass
             if report.get('status')=='blocked':item['failure']=traffic.diagnosis(job,item.get('events',[]))
-            item['report']={k:report[k] for k in ('status','files','tests','receipt','duration') if k in report}
+            item['report']={k:report[k] for k in ('status','files','tests','receipt','duration','visual_pending') if k in report}
         if item['approved']:
             item['diagnostic']=intervention.status(job,item.get('events',[]),item.get('report'))
+            if flow['phase']!='owner_approval' and item['diagnostic']['mode']==intervention.FINAL:
+                item['diagnostic']['mode']=None
         earlier=[]
         for jid in flow['runs'][:-1]:
-            for kind in (intervention.LIVE,intervention.FINAL):
-                path=intervention.file(e.locate(jid),kind,'json')
-                if path.exists():earlier.append(dict(job=jid,kind=kind,**e.read(path)))
+            earlier.extend(dict(job=jid,**row) for row in intervention.history(e.locate(jid)))
         item['earlierAdvice']=earlier
     if item.get('sid'):
         item['ownerResult']=flow.get('owner_result')
@@ -463,10 +492,26 @@ def action(path,b,key=''):
         if item['phase'] in ('plan','review'):
             p=item['preview']
             if b['digest']!=p['digest']:raise ValueError('Review the updated packet')
+            if path=='/edit-brief':
+                if (f['phase']!='plan' or f['runs'] or f['replies'] or item['sent'] or item['reply']
+                    or not isinstance(b.get('goal'),str) or not b['goal'].strip() or len(b['goal'])>bb.MAX_GOAL):
+                    raise ValueError('Only unsent initial plans can be edited. Use 1 to 10,000 characters.')
+                old=item['request']
+                if not f['spec']['prompt'].startswith(old):raise ValueError('Request context changed')
+                if e.revision(Path(f['repo']))!=f['revision']:raise ValueError('Original files changed')
+                f['spec']['prompt']=b['goal'].strip()+f['spec']['prompt'][len(old):]
+                packet=controller.packet(f)
+                expert.prompt(packet,desk=True)
+                f['packet']=f['initial_revision']=e.fingerprint(packet)
+                f['edited_request']=b['goal'].strip()
+                e.save(home/('draft-'+f['packet']+'.json'),packet)
+                preview(home,f)
+                e.save(home/'state.json',f)
+                return dict(id=name)
             reply=home/(f['packet']+'.reply.json')
             if path=='/share':
                 permit('cloud')
-                if len(p['text'].encode())>5100:raise ValueError('Shorten the brief or agent guidance and start again')
+                bb.require(p['text'])
                 if item['sent']:raise ValueError('Already submitted')
                 if b.get('consent') is not True:raise ValueError('Cloud consent required')
                 with account.lock:
@@ -474,23 +519,26 @@ def action(path,b,key=''):
                     if f['phase']=='plan':
                         with traffic.working(name,'Preflight · sandbox, browser and local model'):
                             e.preflight(f['cfg'])
+                    entries=quota.reserve(home,p['text'],f['phase'])
                     (home/(f['packet']+'.sent')).touch(exist_ok=False)
                     start=time.monotonic()
                     with traffic.working(name,"ChatGPT · "+p["model"]+" · "+f["phase"]):
-                        result,usage=account.ask(p['text'],p['model'],f['phase'],p['effort'])
+                        result,usage=quota.send(home,entries,account,p['text'],p['model'],f['phase'],p['effort'])
                     e.save(reply,dict(packet=f['packet'],result=result,usage=usage,seconds=round(time.monotonic()-start,2)))
             elif path=='/repair':
                 permit('cloud')
                 r=traffic.diagnose(home,f)
                 if not r.get('text') or b.get('repair')!=r['digest'] or b.get('consent') is not True:raise ValueError('Review the repair preview first')
+                bb.require(r['text'])
                 with account.lock:
                     if not account.connected():raise ValueError('Sign in first')
                     with traffic.working(name,'Preflight · browser and model'):
                         e.preflight(f['cfg'])
+                    entries=quota.reserve(home,r['text'],'plan')
                     (home/'repair.sent').touch(exist_ok=False)
                     start=time.monotonic()
                     with traffic.working(name,"ChatGPT · "+p["model"]+" · "+f["phase"]):
-                        result,usage=account.ask(r['text'],p['model'],'plan',p['effort'])
+                        result,usage=quota.send(home,entries,account,r['text'],p['model'],'plan',p['effort'])
                     if result['decision']!='plan':raise ValueError('No corrected plan. Start a fresh request.')
                     old=r['original'].get('contract',{})
                     if isinstance(old,dict) and any(k in old and old[k]!=result.get('contract',{}).get(k) for k in ('edit','create','remove','requirements')):
@@ -516,6 +564,7 @@ def action(path,b,key=''):
                 e.save(home/'state.json',f)
             elif path=='/build' and not item['approved']:
                 require_build_intent(item,b)
+                if item.get('developer')==e.CODER and b.get('sync'):raise ValueError('Coder needs owner visual review before final delivery')
                 if b.get('images') is not True:raise ValueError('Local image permission required')
                 flags=['--allow-local-images']
                 if b.get('container') is True:

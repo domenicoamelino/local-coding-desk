@@ -1,6 +1,8 @@
 function ownerPanel(s,f,copy){
  const a=f.ownerChoice
  if(!a||!copy?.mine)return
+ if(copy.transfer){button(s,'Open sync details',()=>syncDetails(copy),'secondary');return}
+ if(['manual','merged'].includes(copy.step?.state)){el('p','Files were merged locally. Start a new change from the laptop to keep that version.',s);return}
  const box=el('article',null,s,'owner-choice')
  el('small','YOUR DECISION · '+a.job,box)
  el('h3',a.passed?'Implementation passed local checks':'Implementation has unverified changes',box)
@@ -11,11 +13,13 @@ function ownerPanel(s,f,copy){
  el('pre','Laptop changes\n'+summary,box)
  const bar=el('div',null,s,'decisions')
  el('strong','Decision · '+a.job,bar)
+ const visual=a.visualPending&&check(bar,'I reviewed the local screenshots under Attempts, timing and browser previews.')
  const ack=!a.passed&&check(bar,'I accept the risk of failed or incomplete checks. Keep this result marked unverified.')
  const act=(decision,extra={})=>api('/owner',{id:f.id,proof:a.proof,decision,confirm:true,...extra})
  button(bar,'Accept changes and sync',async()=>{
+   if(visual&&!visual.checked)throw Error('Review the local screenshots first.')
    if(!a.passed&&!ack.checked)throw Error('Acknowledge the failed checks first.')
-   if(confirm('Accept '+a.job+' and sync to '+copy.machine+' / '+(copy.folder||copy.label)+'?\n'+summary+'\nNo new Build or Git operation.'))await act('accept',{sync:true,unverified:!!ack.checked})
+   if(confirm('Accept '+a.job+' and sync to '+copy.machine+' / '+(copy.folder||copy.label)+'?\n'+summary+'\nNo new Build or Git operation.'))await act('accept',{sync:true,visualReviewed:!!visual?.checked,unverified:!!ack.checked})
  })
  if(a.can_review)button(bar,'Request Expert review',async()=>{
    if(confirm('Prepare a local review preview and withdraw any pending proposal?'))await (f.phase==='owner_approval'&&!a.draft?api('/collect',{id:f.id,digest:f.digest,geometry:!!document.getElementById('geometry')?.checked}):act('review'))
@@ -59,7 +63,7 @@ const compactRail=matchMedia('(max-width:899px)')
 collapse(compactRail.matches)
 compactRail.addEventListener('change',e=>collapse(e.matches))
 $('toggleRail').onclick=()=>collapse(!$('desk').classList.contains('collapsed'))
-$('newProject').onclick=()=>{if(current)modal.showModal()}
+$('newProject').onclick=()=>{if(current&&!current.viewOnly)modal.showModal()}
 $('closeDialog').onclick=()=>modal.close()
 $('filter').oninput=()=>tree(current)
 let treeKey=''
@@ -101,6 +105,7 @@ function tree(data){
 }
 function modelBar(data,f){
  const host=$('models')
+ if(data.viewOnly){host.textContent='View only · '+[f?.model,f?.developer].filter(Boolean).join(' / ');return}
  const key=[f?.id,data.preferred,data.developer].join('/')
  if(host.dataset.key===key)return
  host.dataset.key=key
@@ -109,7 +114,10 @@ function modelBar(data,f){
    const b=el('button',null,host)
    el('small',(role==='Developer'?'Dev':role)+':',b);el('strong',val||'Select model',b);const indicator=el('span',null,b,'modelSwitch');indicator.setAttribute('aria-hidden','true')
    b.title='Choose a model for a new request'
-   b.onclick=()=>{modal.showModal();$(id).focus()}
+   b.onclick=()=>{
+     if(id==='devPick'&&$('nextDeveloper')?.offsetWidth){$('nextDeveloper').focus();return}
+     modal.showModal();$(id).focus()
+   }
  }
 
 }
@@ -190,13 +198,78 @@ async function run(fn){
  $('modalError').textContent=''
  try{await fn()}catch(err){$('error').textContent=err.message;if(modal.open)$('modalError').textContent=err.message}finally{busy=false}
 }
+function syncDetails(copy){
+ const t=copy.transfer
+ if(!t)return
+ const dlg=el('dialog',null,document.body,'projectDialog syncDialog')
+ dlg.onclose=()=>dlg.remove()
+ dlg.dataset.sync=t.proof
+ el('h2','Laptop sync · '+t.state,dlg)
+ el('p',copy.label+' · '+copy.machine+' · '+(t.checkpoint?'Development copy':'Final delivery')+' · '+t.job,dlg)
+ const why=t.issue||(t.state==='terminated'?'Delivery stopped. Local files and the Build are retained.':
+   !current.copies.online?'The companion is offline. Reconnect Tailscale and the Windows companion.':
+   t.claimed?'The companion has started delivery. Waiting for confirmation.':'Waiting for the paired Windows companion.')
+ el('strong',why,dlg)
+ if(copy.step?.state==='manual'&&copy.step.job===t.job)el('p','This Build was previously merged manually. If your laptop already contains those edits, terminate this duplicate delivery.',dlg)
+ const guidance=/conflict in|overlapping|deleted|merge required/i.test(why)?
+   'Your laptop and the Build differ. Back up your work. Try a three-way merge for separate text edits. If changes overlap, compare the affected lines with the uploaded version. Restore only the affected file to its uploaded version before retrying, or keep your changes and start fresh.':
+   /replaced|moved|snapshot|checkpoint/i.test(why)?'Check that the original folder still exists. If it moved, stop this transfer and select the correct folder in Project settings.':
+   'Check the paired PC, disk space and folder permissions. Close applications locking files. Retry uses the existing approved result and checks local changes again.'
+ el('p',guidance,dlg)
+ for(const [kind,names] of Object.entries(t.files))if(names.length)el('pre',kind+' · '+names.join('\n'),dlg)
+ const actions=el('div',null,dlg,'row')
+ function action(label,op,question){
+   button(actions,label,async()=>{
+     if(!confirm(question))return
+     try{await api('/manage',{sid:copy.sid,op,proof:t.proof,confirm:true});dlg.close()}
+     catch(err){el('p',err.message,dlg,'over')}
+   },'secondary')
+ }
+ if(t.state==='conflict'&&current.copies.version?.startsWith('6J'))
+   action('Resolve conflict · merge','merge-transfer','Merge non-overlapping text changes on the paired PC? Originals are backed up. Overlapping edits stop delivery.')
+ if(!t.claimed){
+   action('Restart sync','restart-transfer','Retry this approved transfer only?')
+   if(t.state!=='terminated')action('Terminate sync','end-transfer','Stop this transfer only? Files already copied stay in place. The Build and its approvals are retained.')
+ }
+ if(t.state==='terminated'){
+   el('p','Use the current laptop files for a separate request. This transfer will stay stopped.',dlg)
+   if(copy.flow===active&&$('changeMode'))el('button','Start a new change',dlg).onclick=()=>{
+     dlg.close();const mode=$('changeMode');mode.selectedIndex=0;mode.onchange();$('changeText').focus()
+   }
+ }
+ el('button','Close',dlg).onclick=()=>dlg.close()
+ dlg.showModal()
+}
+function syncAlert(data){
+ const error=$('error')
+ const copies=data.copies?.entries||[]
+ const local=copies.filter(c=>c.mine&&c.transfer)
+ const c=local.find(c=>c.flow===active)
+ const previous=error.querySelector('[data-sync]')
+ if(previous&&previous.dataset.sync===c?.transfer?.proof&&c.transfer.state==='conflict'&&!document.querySelector('dialog.syncDialog'))return
+ if(previous||/^(Finish the pending transfer first|Resolve the pending transfer first|Wait for synchronization|Connection lost\. Check the Desk)/.test(error.textContent))error.replaceChildren()
+ for(const dlg of document.querySelectorAll('dialog.syncDialog'))if(!local.some(x=>x.transfer.proof===dlg.dataset.sync))dlg.close()
+ if(!c||data.viewOnly||c.transfer.state==='terminated'||error.textContent)return
+ const t=c.transfer
+ if(t.state==='pending'&&data.copies.online&&!t.claimed&&!previous)return
+ const b=el('button',c.label+' · '+(t.issue||(data.copies.online?'Transfer in progress':'Laptop offline'))+' · Sync details',error,'secondary')
+ b.dataset.sync=t.proof
+ b.onclick=()=>syncDetails(c)
+}
 async function refresh(){
  const data=await api('/state')
  if(!data)return
  current=data
+ syncAlert(data)
  document.querySelector('.pill').textContent=data.copies?.approval?'Laptop approval pending':'Private / Connected'
  document.querySelector('.pill').title=data.name||'Private server'
  $('desk').hidden=false;$('logout').hidden=false;$('locked').hidden=true
+ if(data.viewOnly){
+   document.body.classList.add('viewer')
+   $('account').hidden=$('prefs').hidden=$('newProject').hidden=true
+   document.querySelector('.pill').textContent='Private / View only'
+   render(data);return
+ }
  const a=data.account
  const ok=a.status==='connected',pending=['starting','waiting'].includes(a.status)
  $('account').querySelector('summary').textContent='ChatGPT · '+a.status+'   /   Account'
@@ -258,7 +331,51 @@ function laptopPrompt(c){
  return 'Waiting for laptop approval · Press Alt+Tab on Windows and open “'+text+'”. Confirm or cancel there.'
 }
 let updateFolders=()=>{}
+function countBrief(input,host){
+ const meter=el('small','',host,'briefCount')
+ const update=()=>{
+   const n=Array.from(input.value).length
+   meter.textContent=n.toLocaleString('en-US')+' / 10,000 characters · ≈ '+Math.ceil(new TextEncoder().encode(input.value).length/3).toLocaleString('en-US')+' prompt tokens'
+   meter.classList.toggle('over',n>10000)
+   input.setCustomValidity(n>10000?'Shorten to 10,000 characters. Your text is intact.':'')
+ }
+ input.addEventListener('input',update);update()
+ return update
+}
+function checkBrief(input){
+ if(Array.from(input.value).length>10000)throw Error('Shorten to 10,000 characters. Your draft is intact.')
+ if(!input.value.trim())throw Error('Describe the change first.')
+}
+function showEstimate(host,estimate){
+ if(!estimate)return
+ const {tokens,budget,over,usd}=estimate
+ const label=el('p','≈ '+tokens.toLocaleString()+' / '+budget.toLocaleString()+' Expert input tokens · '+(usd==null?'Price unavailable':'≈ $'+usd.toFixed(4)+' API equivalent'),host,'estimate')
+ label.title='Standard uncached pricing. Cost assumes 1,100 extra input and 300 output tokens. Actual subscription usage varies.'
+ if(over){label.classList.add('over');label.append(' · Over budget. Edit the brief or change Settings → Models & providers.')}
+}
+function editBrief(f){
+ const dlg=el('dialog',null,document.body,'projectDialog')
+ dlg.onclose=()=>dlg.remove()
+ el('h2','Edit unsent brief',dlg)
+ el('p','Same folder and request. Check the full text again before sending.',dlg)
+ const box=el('textarea',null,dlg);box.rows=12;box.value=f.request
+ box.setAttribute('aria-label','Revised brief')
+ countBrief(box,dlg)
+ const error=el('p','',dlg,'over')
+ const save=el('button','Update preview',dlg)
+ save.onclick=async()=>{
+   save.disabled=true
+   try{
+     checkBrief(box)
+     await api('/edit-brief',{id:f.id,goal:box.value,digest:f.preview.digest})
+     prior='';await refresh();dlg.close()
+   }catch(e){error.textContent=e.message}finally{save.disabled=false}
+ }
+ el('button','Cancel',dlg,'secondary').onclick=()=>dlg.close()
+ dlg.showModal()
+}
 function create(data){
+ if(data.viewOnly){panel=el('div',null,$('work'),'viewport');return}
  const form=el('section',null,modal)
  el('small','NEW REQUEST',form)
  const row=el('div',null,form,'row')
@@ -314,10 +431,11 @@ function create(data){
    else if(Array.from(project.options).some(o=>o.value===old))project.value=old
    update()
  }
- const input=el('textarea',null,form);input.rows=4;input.maxLength=1600
+ const input=el('textarea',null,form);input.rows=4;const updateCount=countBrief(input,form)
  input.setAttribute('aria-label','Functional request')
  input.placeholder='Describe the change and how you will know it works.'
  const update=()=>{
+  queueMicrotask(updateCount)
   const local=project.value.startsWith('folder:')
   redesign.parentElement.hidden=!local
   redesign.checked=false
@@ -344,6 +462,7 @@ function create(data){
  }
  button(form,'Preview Expert request',async()=>{
    if(!project.value)throw Error('Choose a laptop folder or select a registered project first.')
+   checkBrief(input)
    const r=await api('/new',{project:project.value,sid:project.value.startsWith('folder:')?project.value.slice(7):null,redesign:redesign.checked,model:model.value,developer:data.developer?dev.value:null,disabled:Object.keys(switches).filter(k=>!switches[k].checked),goal:input.value})
    active=r.id;modal.close();$('workspace').click()
  })
@@ -357,7 +476,7 @@ function render(data){
  const f=drafting?null:data.flows.find(x=>x.id===active)||(data.library&&focusProject&&focusRun===''?data.flows.find(x=>x.pid===focusProject):data.flows[0])
  if(data.library){
    if(f&&focusRun!==f.id){focusRun=f.id;focusProject=f.pid}
-   composer(data,f)
+   if(!data.viewOnly)composer(data,f)
  }
  if(drafting){
    tree(data);modelBar(data,null)
@@ -373,7 +492,7 @@ function render(data){
  if(active!==f?.id)panel.scrollTop=0
  active=f?.id
  tree(data);modelBar(data,f)
- if(!f){if(prior)panel.replaceChildren();if(!panel.children.length){const empty=el('section',null,panel);el('h2',data.library?.[focusProject]?.name||'Start a project',empty);button(empty,'Choose a folder or starter',()=>modal.showModal())}prior='';return}
+ if(!f){if(prior)panel.replaceChildren();if(!panel.children.length){const empty=el('section',null,panel);el('h2',data.library?.[focusProject]?.name||'Start a project',empty);if(!data.viewOnly)button(empty,'Choose a folder or starter',()=>modal.showModal())}prior='';return}
  active=f.id
  const copy=data.copies.entries.find(x=>x.sid===f.sid)
  const key=JSON.stringify([f,f.expires*1000<Date.now(),copy,data.account.status,data.flows.length])
@@ -401,17 +520,17 @@ function render(data){
  }}
  list.onchange=()=>{active=data.flows[list.selectedIndex].id;render(data)}
  el('h2',f.project,s)
- if(f.lifecycle)changeControls(s,f)
+ if(f.lifecycle&&!data.viewOnly)changeControls(s,f)
  const goal=el('details',null,s,'goal');el('summary',f.goal?.slice(0,115)||'Request',goal);el('p',f.goal,goal)
  const stage=f.ownerChoice?'Your decision':f.phase==='owner_approval'?(f.report?f.report.status:f.approved?'running':'awaiting approval'):f.phase
  trafficPanel(s,f,copy,['frozen','stopping'].includes(f.lifecycle?.state)?f.lifecycle.state:stage)
- if(['frozen','stopping'].includes(f.lifecycle?.state))return
+ if(data.viewOnly||['frozen','stopping'].includes(f.lifecycle?.state))return
  const attempt=f.attempts?.find(x=>x.id===f.ownerChoice?.job)||f.attempts?.at(-1)
  if(attempt?.pictures?.length)previewAttempt(s,f,attempt)
  if(copy){
    const box=el('details',null,s);box.open=!!copy.issue||!!copy.step?.issue
    const step=copy.step
-   const pending=['pending','conflict'].includes(step?.state)
+   const pending=!!copy.transfer||['pending','conflict'].includes(step?.state)
    const syncState=copy.status==='working'&&f.job&&step?.job===f.job?step.state:copy.status
    el('summary','Laptop sync · '+syncState,box)
    if(f.ownerResult){
@@ -424,7 +543,8 @@ function render(data){
    },'secondary')
    if(copy.last_sync)el('p','Last sync · '+new Date(copy.last_sync.finished*1000).toLocaleString()+' · '+copy.last_sync.job,box)
    if(copy.issue||step?.issue)el('p',step?.issue||copy.issue,box)
-   if(step?.state==='conflict')button(box,'Retry after resolving conflict',()=>api('/manage',{sid:f.sid,op:'retry-step'}))
+   if(copy.transfer)button(box,'Sync details and recovery',()=>syncDetails(copy),'secondary')
+   if(copy.resolution)el('p',copy.resolution,box)
    const delta=pending?step:f.checkpoint||step
    if(delta){
      for(const k of ['modified','created','deleted'])el('p',delta[k].length+' '+k+' · '+(delta[k].join(', ')||'—'),box)
@@ -490,7 +610,13 @@ function render(data){
  else if(f.preview){
    el('h3',f.phase==='plan'?'Review what goes to OpenAI':'Review the test evidence',s)
    el('p',f.model+' / '+f.preview.effort,s)
+   showEstimate(s,f.preview.estimate)
+   if(!f.sent&&f.phase==='plan'&&f.request?.length===1600)
+     el('p','This draft matches the old 1,600-character limit. Check the ending and paste the full request in Edit brief if anything is missing.',s,'approvalNotice')
+   if(!f.sent&&f.phase==='plan'&&!f.messages?.length&&!f.runs?.length&&f.request)
+     el('button','Edit brief',s,'secondary').onclick=()=>editBrief(f)
    el('pre',f.preview.text,s)
+   if(f.preview.estimate?.over&&!f.sent)return
    if(!f.sent){
      const consent=check(s,'Share this text with '+f.model+' using ChatGPT subscription usage')
      button(s,'Send to Expert',async()=>{
@@ -513,9 +639,10 @@ function render(data){
        button(build,'Refresh expired proposal for review',()=>send('/renew'))
        return
      }
-     const images=check(build,'Allow screenshots to the selected local model only')
+     const textOnly=f.developer==='qwen3coder-opencode:128k'
+     const images=check(build,textOnly?'Keep screenshots local for owner review · Coder receives measurements only':'Allow screenshots to the selected local model only')
      const early=f.sid&&check(build,'Sync this Build after development, even if verification fails. Includes approved deletions with backup. Review before running local code.')
-     const sync=f.sid&&check(build,'After successful tests and Expert acceptance, return approved changes to the paired folder with a backup')
+     const sync=!textOnly&&f.sid&&check(build,'After successful tests and Expert acceptance, return approved changes to the paired folder with a backup')
      if(!f.trusted)el('p','The Desk checks the Chromium sandbox before starting this Build.',build)
      const alt=f.trusted&&check(build,'Trusted sample only · use offline container isolation without Chromium’s internal sandbox')
      el('p',f.sid?'Laptop folder · '+f.project:'Server project · '+f.project+' · No changes will return to your laptop.',build)

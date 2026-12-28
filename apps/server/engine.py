@@ -60,7 +60,7 @@ def revision(repo):
 def dynamic(plan):
     foundation.keys(plan,'prompt files edit create remove baseline assertions snapshot redesign')
     if not JOB.fullmatch(plan['snapshot']) or type(plan['redesign'])!=bool:raise ValueError('Bad folder')
-    if not 1<=len(plan['prompt'])<=6000:raise ValueError('Invalid goal')
+    if not 1<=len(plan['prompt'])<=24000:raise ValueError('Invalid goal')
     for k in ('files','edit','create','remove'):
         if not isinstance(plan[k],list) or len(set(plan[k]))!=len(plan[k]):raise ValueError('Invalid file operations')
     files,edit,create,remove=[set(plan[k]) for k in ('files','edit','create','remove')]
@@ -130,7 +130,7 @@ def changed_files(plan,before,after):
 def check_plan(plan):
     if 'snapshot' in plan:return dynamic(plan)
     foundation.keys(plan, 'prompt files edit baseline assertions')
-    if not isinstance(plan['prompt'],str) or not 1 <= len(plan['prompt']) <= 6000:
+    if not isinstance(plan['prompt'],str) or not 1 <= len(plan['prompt']) <= 24000:
         raise ValueError('Provide a bounded brief')
     for key in ('files','edit'):
         paths = plan[key]
@@ -223,6 +223,8 @@ def create(repo, spec, config, previous=None, recovery=None):
     return job
 
 
+CODER='qwen3coder-opencode:128k'
+
 def profile(dev, plan):
     model = dev['model']
     key = 'local/'+model
@@ -233,7 +235,7 @@ def profile(dev, plan):
     permissions += [rule('edit',f) for f in plan['edit']+plan.get('create',[])]
     provider = dict(name='Local',package='@opencode/ai/providers/openai-compatible',
         settings=dict(baseURL='http://127.0.0.1:18431/v1'),
-        models={model:dict(name=model,capabilities=dict(tools=True,input=['text','image'],output=['text']),
+        models={model:dict(name=model,capabilities=dict(tools=True,input=['text'] if model==CODER else ['text','image'],output=['text']),
                            limit=dict(context=dev['context'],output=dev['output']))})
     return dict(model=key,small_model=key,default_agent='build',providers={'local':provider},
                 policies=[rule('provider.use','*','deny'),rule('provider.use','local')],
@@ -316,12 +318,14 @@ JOB_MINUTES = DEVELOPER_MINUTES + 30  # Admission, baseline, verification and cl
 def stage(job,meta,role,cmd,timeout=140):
     event(job, role)
     start=time.monotonic()
-    timer=None
+    timers=[]
     if role=='developer':
         import threading,intervention
-        timer=threading.Timer(intervention.CHECKPOINT,intervention.checkpoint,args=(job,))
-        timer.daemon=True
-        timer.start()
+        for slot in range(1,4):
+            timer=threading.Timer(slot*intervention.CHECKPOINT,intervention.checkpoint,args=(job,slot))
+            timer.daemon=True
+            timers.append(timer)
+            timer.start()
     try:
         with (job/(role+'.log')).open('ab') as log:
             sp.run(box(job,meta,role,cmd),stdout=log,stderr=sp.STDOUT,check=True,timeout=timeout)
@@ -329,7 +333,7 @@ def stage(job,meta,role,cmd,timeout=140):
         if role=='developer':event(job,'developer_timeout',seconds=timeout)
         raise
     finally:
-        if timer:timer.cancel()
+        for timer in timers:timer.cancel()
         event(job,'stage_end',role=role,success=sys.exc_info()[0] is None,seconds=round(time.monotonic()-start,2))
 
 
@@ -356,11 +360,12 @@ def prepare(job,meta):
         ('; create missing files with write. Approved deletions already applied.' if 'snapshot' in plan else '')+
         '. Use read and edit directly. No shell, external files, packages or Git. Node and Python checks are automatic. '+
         'For desk_playwright_validate use exactly this fresh baseline (do not use index.html as the page): '+
-        json.dumps(dict(project='/project',goal='Verify the approved requirements',page='/',width=plan['baseline'].get('width',1280),session='fresh',final=True))+
+        json.dumps(dict(project='/project',goal='Verify the approved requirements',page='/',width=plan['baseline'].get('width',1280),session='fresh',final=dev['model']!=CODER))+
         '. Use numbered check assertions for '+
         json.dumps(plan['baseline']['requirements'])+'. Use these exact steps on the fresh page: '+json.dumps(plan['assertions'])+
+        ('. Text-only model. Use final=false and report measured results. Never call observe. Owner reviews screenshots. ' if dev['model']==CODER else
         '. Call desk_playwright_observe immediately with the exact returned ticket UUID and the five digits '+
-        'from the FIRST image footer of the latest final call. Only one attempt per ticket. '+
+        'from the FIRST image footer of the latest final call. Only one attempt per ticket. ')+
         'If unsuccessful rerun final validation at most twice, then report any blocker and stop.')
     stage(job,meta,'baseline',['node','/opt/runtime/baseline.mjs'])
     registry=read(job/'evidence/projects.json')
@@ -373,7 +378,8 @@ def prepare(job,meta):
         restore(job,meta)
     for n in plan.get('remove',[]):sf.safe(job/'project',n).unlink()
     for n in plan.get('create',[]):(job/'project'/n).parent.mkdir(parents=True,exist_ok=True)
-    registry[0]['vision']=dict(model='local/'+dev['model'],mode='smart',baseURL='http://127.0.0.1:18431/v1')
+    if dev['model']==CODER:registry[0].pop('vision',None)
+    else:registry[0]['vision']=dict(model='local/'+dev['model'],mode='smart',baseURL='http://127.0.0.1:18431/v1')
     save(job/'browser/projects.json',registry)
     ref=registry[0]['baseline']['run']
     dest=job/'browser/runs'/ref
@@ -430,6 +436,8 @@ def execute(job,meta):
         checks=recovery.measure(job,meta,probe)
         save(job/'resize.json',checks)
         if not recovery.meets(checks,probe['dx']):raise ValueError('Label space or alignment check failed')
+    if meta['configuration']['profile']['developer']['model']==CODER:
+        return dict(status='incomplete',files=changed,tests='passed',snapshot=after,receipt=False,visual_pending=True)
     verified=receipt_valid(job,after)
     return dict(status='owner_review' if verified else 'incomplete',files=changed,
                 receipt=verified,tests='passed',snapshot=after)

@@ -9,7 +9,7 @@ import companion
 import winreg
 import msvcrt
 
-VERSION='6G.1'
+VERSION='6J.1'
 NAME='Local Coding Desk Companion'
 RUN=r'Software\Microsoft\Windows\CurrentVersion\Run'
 

@@ -26,7 +26,7 @@ def candidates(files,goal):
 def answer(home,flow,text,digest,preview):
     if flow['phase']!='question' or digest!=flow['packet']:raise ValueError('Question changed. Refresh first.')
     if not isinstance(text,str) or not 1<=len(text.strip())<=600:raise ValueError('Enter 1 to 600 characters.')
-    old=e.read(home/('request-'+str(len(flow['replies'])-1)+'.json'))
+    old=read_packet(home,flow,len(flow['replies'])-1)
     if e.fingerprint(old)!=digest or e.revision(flow['repo'])!=flow['revision'] or e.foundation.snapshot(flow['cfg'])['fingerprint']!=flow['profile']:
         raise ValueError('The request, source or policy changed. Start a fresh request.')
     question=flow['replies'][-1]['result']['message']
@@ -39,15 +39,22 @@ def answer(home,flow,text,digest,preview):
     packet_data=packet(flow,old['evidence'])
     flow.update(packet=e.fingerprint(packet_data),phase=packet_data['phase'])
     path=home/('request-'+str(len(flow['replies']))+'.json')
-    expert.prompt(packet_data)
+    expert.prompt(packet_data,desk=True)
     if path.exists():raise ValueError('Existing continuation. Refresh first.')
     e.save(path,packet_data)
     try:
-        if len(preview(home,flow)['text'].encode())>5100:raise ValueError('Shorten the answer to fit the preview.')
+        import brief_budget
+        brief_budget.require(preview(home,flow)['text'])
         e.save(home/'state.json',flow)
     except Exception:
         path.unlink(missing_ok=True)
         raise
+
+
+def read_packet(home,flow,index):
+    if index==0 and flow.get('initial_revision'):
+        return e.read(home/('draft-'+flow['initial_revision']+'.json'))
+    return e.read(home/('request-'+str(index)+'.json'))
 
 
 def packet(flow, evidence=None):
@@ -70,7 +77,7 @@ def packet(flow, evidence=None):
 
 def publish(home, flow, evidence=None):
     p=packet(flow,evidence)
-    expert.prompt(p)
+    expert.prompt(p,desk=True)
     flow.update(packet=e.fingerprint(p),phase=p['phase'])
     path=home/('request-'+str(len(flow['replies']))+'.json')
     with path.open('x') as out:json.dump(p,out)

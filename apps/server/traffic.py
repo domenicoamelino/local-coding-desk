@@ -37,7 +37,7 @@ def diagnose(home,flow):
             try:validate(flow,r['result'])
             except ValueError as err:return dict(info,problem=str(err),exhausted=True)
             return dict(info,corrected=True)
-        if (home/'repair.sent').exists() or len(text.encode())>4800:return dict(info,exhausted=True)
+        if (home/'repair.sent').exists():return dict(info,exhausted=True)
         return dict(info,text=text,digest=e.fingerprint([text,flow['packet'],flow['cfg']['expert']]))
     return {}
 

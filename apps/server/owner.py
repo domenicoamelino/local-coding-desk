@@ -32,7 +32,7 @@ def candidate(home,f):
     passed=bool(evidence['passed'] and report['status']=='owner_review' and
                 f.get('geometry',{}).get('preservation_passed') is not False)
     proof=e.fingerprint([f,j.name,digest,after,evidence,diff,passed])
-    return dict(job=j.name,draft=draft,proof=proof,passed=passed,changed=evidence['changed'],
+    return dict(visualPending=bool(report.get('visual_pending')),job=j.name,draft=draft,proof=proof,passed=passed,changed=evidence['changed'],
                 measurements=evidence.get('verified_geometry'),diff=diff,
                 can_change=not m['plan'].get('create') and not m['plan'].get('remove')
                     and len(jobs)<1+f['cfg']['expert']['max_reviews'],
@@ -63,6 +63,11 @@ def decide(home,f,key,b):
         audit=dict(job=job.name,decision=op,time=time.time(),passed=a['passed'],proof=a['proof'],withdrawn=a['draft'])
         f.setdefault('owner_history',[]).append(audit)
         if op=='accept':
+            if pair.get('step',{}).get('state') in ('merged','manual','terminated'):
+                raise ValueError('Local merge or stopped transfer. Start a new change from the current laptop folder.')
+            if a.get('visualPending'):
+                if b.get('visualReviewed') is not True:raise ValueError('Review the local screenshots first')
+                audit['visualReviewed']=True
             if b.get('sync') is not True:raise ValueError('Confirm laptop transfer')
             if not a['passed'] and b.get('unverified') is not True:raise ValueError('Acknowledge failed verification')
             ws.permissions(a['diff'])

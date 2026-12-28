@@ -12,6 +12,7 @@ import engine as e
 import engine_gateway as gateway
 import web_account as account
 import workspace as ws
+import brief_budget as bb
 
 SWITCHES=('cloud','build','images','create','modify','delete','sync','fallback','node','python','playwright','docker','git')
 HOME=account.HOME
@@ -24,7 +25,7 @@ def base():
 
 def defaults():
     cfg=base()
-    return dict(name=cfg['site'],expert=account.MODELS[0],developer=cfg['developer']['model'],
+    return dict(expertBudget=bb.DEFAULT,name=cfg['site'],expert=account.MODELS[0],developer=cfg['developer']['model'],
         effort='medium',output=cfg['developer']['output'],reserve=cfg['resources']['min_available_mib'],
         corrections=cfg['expert']['max_reviews'],retention=0,roles={'expert':'','developer':''},
         switches={k:True for k in SWITCHES})
@@ -32,7 +33,7 @@ def defaults():
 
 def get():
     p=STORE/'current.json'
-    return e.read(p) if p.exists() else defaults()
+    return {'expertBudget':bb.DEFAULT,**e.read(p)} if p.exists() else defaults()
 
 
 def require(*keys):
@@ -63,7 +64,7 @@ def validate(v):
     if v['expert'] not in account.MODELS or v['effort'] not in ('low','medium','high'):raise ValueError('Unknown model or effort')
     if set(v['roles'])!={'expert','developer'} or any(not isinstance(x,str) or len(x)>900 or re.search(r'(?i)sk-[\w-]{15,}|bearer\s|-----BEGIN|password\s*[:=]',x) for x in v['roles'].values()):
         raise ValueError('Keep role guidance under 900 characters without credentials')
-    for k,lo,hi in [('reserve',d['reserve'],1048576),('corrections',1,2),('output',512,d['output']),('retention',0,365)]:
+    for k,lo,hi in [('expertBudget',1024,32768),('reserve',d['reserve'],1048576),('corrections',1,2),('output',512,d['output']),('retention',0,365)]:
         if type(v[k])!=int or not lo<=v[k]<=hi:raise ValueError('Out of range: '+k)
     if v['developer']!=get()['developer'] and not models().get(v['developer']):
         raise ValueError('Select a verified model profile')
@@ -76,7 +77,7 @@ def save(b):
     if b.get('restore')=='default':v=defaults()
     elif b.get('restore'):
         if not e.JOB.fullmatch(b['restore']):raise ValueError('Invalid history entry')
-        v=e.read(STORE/(b['restore']+'.json'))
+        v={'expertBudget':bb.DEFAULT,**e.read(STORE/(b['restore']+'.json'))}
     else:v=b['value']
     validate(v)
     if v['retention']!=current['retention'] and v['retention'] and b.get('confirm') is not True:

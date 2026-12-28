@@ -49,6 +49,9 @@ async function loadPanel(name){
  }else if(name===pages[2]){
    field(view,'OpenAI Expert · ChatGPT subscription','expert',current.models)
    field(view,'Reasoning effort','effort',['low','medium','high'])
+   const budget=field(view,'Expert input token budget per request','expertBudget')
+   budget.min=1024;budget.max=32768
+   note('1,024–32,768 estimated tokens for the full outgoing text. API cost assumes standard rates, 1,100 extra input tokens and 300 output tokens. Subscription usage varies.')
    const options=Object.keys(health.models).filter(k=>health.models[k])
    const input=field(view,'Developer · Ollama','developer',[...new Set([draft.developer,...options])])
    const ctx=note('')
@@ -108,7 +111,8 @@ async function loadPanel(name){
      if(w.status==='working')button(a,'Discard unfinished request',async()=>{
        if(confirm('Abandon this unfinished request? Active and validated jobs are protected.'))await manage('discard')
      },'secondary')
-     if(['conflict','held'].includes(w.status))button(a,'Retry delivery',()=>manage('retry'))
+     if(w.transfer)button(a,'Sync details',()=>syncDetails(w),'secondary')
+     else if(['conflict','held'].includes(w.status))button(a,'Retry delivery',()=>manage('retry'))
    }
  }else if(name===pages[7]){
    if(secureDesk)companionPanel(view)

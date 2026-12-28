@@ -13,7 +13,7 @@ const path=require('node:path')
  const f=data.flows[0]
  f.approved=true
  f.messages=[{result:{decision:'plan',message:'Check'},usage:{input_tokens:2292,output_tokens:214,reasoning_tokens:38},seconds:12}]
- f.diagnostic={mode:'intervention',due:true,metrics:{signal:'Repeated tests',width_counts:{'300px':47},browser_calls:99,failed:40,drags:8,changed_width_checks_after_drag_in_same_call:0},history:[]}
+ f.diagnostic={mode:'intervention',minutes:30,due:true,metrics:{signal:'Repeated tests',width_counts:{'300px':47},browser_calls:99,failed:40,drags:8,changed_width_checks_after_drag_in_same_call:0},history:[]}
  let body
  const errors=[]
  p.on('pageerror',e=>errors.push(e.message))
@@ -46,7 +46,7 @@ const path=require('node:path')
  })
  await p.goto('https://fixture.ts.net:8447/')
  p.setDefaultTimeout(4000)
- await p.getByText(/90-minute checkpoint/).waitFor()
+ await p.getByText(/30-minute checkpoint/).waitFor()
  assert.match(await p.locator('.expertTokens').textContent(),/2.506 OpenAI tokens/)
  await p.getByText('Preview Expert intervention').click()
  await p.getByText('Test diagnosis').waitFor()
@@ -65,7 +65,17 @@ const path=require('node:path')
  await p.evaluate(()=>refresh())
  await p.getByText('Preview final Expert review').waitFor()
  assert.equal(await p.getByText(/Send guidance to/).count(),0)
+ data.copies.version='6J.1 script'
+ data.copies.entries=[{flow:f.id,sid:'123',mine:true,label:'fixture',transfer:{proof:'abc',state:'conflict',issue:'Conflict in app.js',files:{modified:['app.js']}}}]
+ await p.evaluate(()=>refresh())
+ await p.locator('#error button').click()
+ await p.getByText('Resolve conflict · merge').waitFor()
+ await p.getByText('Terminate sync').waitFor()
+ delete data.copies.entries[0].transfer
+ await p.evaluate(()=>refresh())
+ assert.equal(await p.locator('#error').textContent(),'')
+ await p.locator('dialog.syncDialog').waitFor({state:'detached'})
  assert.deepEqual(errors,[])
- console.log('90-minute prompt, preview consent, handoff, final review and OpenAI token totals passed')
+ console.log('30-minute prompt, preview consent, handoff, final review and OpenAI token totals passed')
  }finally{await b.close()}
 })()

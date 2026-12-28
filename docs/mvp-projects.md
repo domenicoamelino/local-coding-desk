@@ -5,6 +5,8 @@ title: Persistent projects and changes
 
 # Work on the same project again
 
+[MVP.6H - Expert budgets, editing and phone access](mvp-briefs.md)
+
 [MVP.6F - New changes, stopping and restarting](mvp-lifecycle.md)
 
 [MVP.6E - Expert checkpoints and token usage](mvp-expert-intervention.md)

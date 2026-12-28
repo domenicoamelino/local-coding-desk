@@ -36,10 +36,10 @@ class Intervention(unittest.TestCase):
 
     def test_checkpoint(self):
         with patch.object(iv.time,'time',return_value=10000):
-            self.assertFalse(iv.status(self.job,[dict(stage='developer',time=4601)],None)['due'])
-            self.assertTrue(iv.status(self.job,[dict(stage='developer',time=4600)],None)['due'])
+            self.assertFalse(iv.status(self.job,[dict(stage='developer',time=8201)],None)['due'])
+            self.assertTrue(iv.status(self.job,[dict(stage='developer',time=8200)],None)['due'])
         iv.checkpoint(self.job)
-        self.assertTrue((self.job/'checkpoint90.json').exists())
+        self.assertTrue((self.job/'checkpoint30.json').exists())
         self.account.ask.assert_not_called()
 
     def test_approval(self):
@@ -108,3 +108,52 @@ class Intervention(unittest.TestCase):
         write([step,drag,dict(step,actual='400px')])
         self.assertEqual(iv.measure(self.job)['changed_width_checks_after_drag_in_same_call'],1)
         self.assertNotIn('.sample',self.dispatch('preview')['text'])
+
+    def test_three_distinct_windows_and_budget(self):
+        start=next(iv.events(self.job))['time']
+        for n in range(1,4):
+            with patch.object(iv.time,'time',return_value=start+1800*n):
+                iv.checkpoint(self.job,n)
+                info=iv.status(self.job,list(iv.events(self.job)),None)
+                self.assertTrue(info['due'])
+                self.assertEqual(info['minutes'],30*n)
+                self.assertEqual(self.account.ask.call_count,n-1)
+                packet=self.dispatch('preview')
+                result=self.dispatch('send',digest=packet['digest'],consent=True)
+                self.dispatch('queue',proof=result['digest'],confirm=True)
+                messages=dict(messages=[])
+                iv.inject(self.job,messages,Mock(),n)
+                self.assertEqual(len(messages['messages']),1)
+                self.assertEqual(len(list(iv.history(self.job))),n)
+                with self.assertRaises(ValueError):self.dispatch('send',digest=packet['digest'],consent=True)
+        self.assertEqual(iv.quota.status(self.home,self.flow)['used'],156)
+
+    def test_budget_denies_before_marker(self):
+        sf.save(self.home/'expert-budget.json',[dict(usage=dict(input_tokens=14000,output_tokens=200))])
+        packet=self.dispatch('preview')
+        with self.assertRaisesRegex(ValueError,'budget'):
+            self.dispatch('send',digest=packet['digest'],consent=True)
+        self.account.ask.assert_not_called()
+        self.assertFalse(iv.file(self.job,iv.LIVE,'sent').exists())
+
+    def test_verify_failure_review_without_timeout(self):
+        j=self.job
+        e.event(j,'verify')
+        sf.save(j/'report.json',dict(id=j.name,revision='r',status='blocked'))
+        (j/'verify.log').write_text("waiting for locator('#settings') private detail")
+        text=self.dispatch('preview','timeout')['text']
+        self.assertIn('#settings',text)
+        self.assertNotIn('private detail',text)
+        self.assertNotIn('timed out',text)
+
+    def test_coder_no_images(self):
+        from engine_gateway import payload
+        for model in [e.CODER,'gemma4-opencode:128k','qwen36-opencode:128k']:
+            dev=dict(model=model,context=131072,output=8192)
+            profile=e.profile(dev,dict(edit=['app.js']))
+            cfg=profile['providers']['local']['models'][model]
+            self.assertEqual('image' in cfg['capabilities']['input'],model!=e.CODER)
+            request=dict(model=model,messages=[dict(content=[dict(type='image_url')])])
+            if model==e.CODER:
+                with self.assertRaises(ValueError):payload(request,dev)
+            else:self.assertEqual(payload(request,dev)['max_tokens'],8192)

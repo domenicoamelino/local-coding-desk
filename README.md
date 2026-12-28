@@ -1,5 +1,11 @@
 # Local Coding Desk
 
+[MVP.6J · Diagnose and resolve a laptop sync](docs/mvp-sync-recovery.md)
+
+[MVP.6I — Select a Developer, approve scheduled reviews and track 15,000 tokens](docs/mvp-expert-intervention.md)
+
+[MVP.6H - Expert budgets, editing and phone access](docs/mvp-briefs.md)
+
 [MVP.6F - New changes, stopping and restarting](docs/mvp-lifecycle.md)
 
 [MVP.6E - Expert checkpoints and token usage](docs/mvp-expert-intervention.md)

@@ -17,11 +17,12 @@ function trafficPanel(s,f,copy,stage){
   el('small',label,card);el('strong',value,card)
   if(label==='Expert time'){
    const n=x=>x.toLocaleString()
-   el('div',n(tokens.total)+' OpenAI tokens'+(tokens.missing?' · partial':''),card,'expertTokens')
+   el('div',n(f.changeBudget?.used??tokens.total)+(f.changeBudget?' / '+n(f.changeBudget.limit):'')+' OpenAI tokens'+(tokens.missing?' · partial':''),card,'expertTokens')
+   if(f.changeBudget)el('small',f.changeBudget.calls+' calls · '+n(f.changeBudget.remaining)+' available'+(f.changeBudget.reserved?' · '+f.changeBudget.reserved+' reserved':''),card)
    el('small',n(tokens.input)+' input · '+n(tokens.output)+' output',card)
   }
  }
- if(!['frozen','stopping'].includes(f.lifecycle?.state))advicePanel(s,f)
+ if(!current?.viewOnly&&!['frozen','stopping'].includes(f.lifecycle?.state))advicePanel(s,f)
  if(newest)el('p','Last event · '+newest.stage+' · '+new Date(newest.time*1000).toLocaleString(),s)
  if(f.recovery)el('p','Recovered · '+f.recovery.source+' · '+f.recovery.reason,s)
  const rows=el('details',null,s)
@@ -39,6 +40,7 @@ function trafficPanel(s,f,copy,stage){
     el('small',name.split('/').pop(),link)
    }
  }
+ if(current?.viewOnly)return
  const report={request:f.id,project:f.project,goal:f.goal,created:new Date(f.created*1000),status,
    expert:f.model,developer:f.developer,expertSeconds:expert,expertUsage:tokens,expertAssessments:[...(f.earlierAdvice||[]),...(f.diagnostic?.history||[])],finishedJobSeconds:duration,
    attempts,decisions:messages,clarifications:f.answers,recovery:f.recovery,issue:f.failure||f.repair?.problem,events,
@@ -60,7 +62,9 @@ function repairPanel(s,r,send){
  if(r.corrected){button(s,'Import corrected plan',()=>send('/import'));return}
  if(!r.text){el('p','Correction unavailable. Review the saved plan and start a fresh request. No Build started.',s);return}
  el('p','One correction is available. Review the full text below before sharing it.',s)
+ showEstimate(s,r.estimate)
  el('pre',r.text,s)
+ if(r.estimate?.over)return
  const allow=check(s,'Share this corrected request with the Expert using ChatGPT')
  button(s,'Request one correction',()=>{
    if(!allow.checked)throw Error('Confirm sharing the repair request first.')
@@ -95,7 +99,7 @@ function progress(f){
  else if(f.phase!=='plan'){who='Stopped · '+f.phase;mode='failed'}
  if(f.ownerChoice&&!f.ownerChoice.draft&&f.phase==='owner_approval'){who=f.ownerChoice.passed?'Checks passed · choose how to finish':'Checks incomplete · owner decision required'}
  if(f.ownerChoice?.draft){i=4;mode='waiting';who='Owner decision · previous Build complete, proposed Build not started'}
- if(f.diagnostic?.mode==='timeout'){i=2;mode='failed';who='Developer timed out · verification incomplete'+(f.phase==='accepted_unverified'?' · accepted unverified':'')}
+ if(f.diagnostic?.mode==='timeout'&&f.phase==='owner_approval'){i=3;mode='waiting';who=(f.report?.visual_pending?'Browser checks passed · owner visual review pending':'Verification incomplete · Expert assessment available')+(f.phase==='accepted_unverified'?' · accepted unverified':'')}
  if(['frozen','stopping'].includes(f.lifecycle?.state)){mode='waiting';who=f.lifecycle.state==='frozen'?'Frozen · saved work retained':'Stopping · waiting for worker exit'}
  return {steps,i,who,mode}
 }
@@ -165,7 +169,7 @@ function displayLive(s,f){
    const clocks=['Requests '+count]
    if(start&&!ended&&r.jobLimit)clocks.push('Job left '+left(start,r.jobLimit))
    if(developing&&r.developerLimit)clocks.push('Developer left '+left(developer,r.developerLimit))
-   if(developing&&f.diagnostic?.mode==='intervention'&&!f.diagnostic.used&&!f.diagnostic.due&&r.now)
+   if(developing&&f.diagnostic?.mode==='intervention'&&f.diagnostic.checkpoint_seconds&&r.now)
      clocks.push('Expert checkpoint in '+left(developer,f.diagnostic.checkpoint_seconds))
    budget.textContent=clocks.join(' · ')
    warning.textContent=developing&&r.repeats>=5?'Possible loop · '+r.repeats+' identical tool calls. Work continues.':''

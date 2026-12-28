@@ -14,12 +14,13 @@ function diagnosticDialog(f,d){
  const dlg=el('dialog',null,document.body,'projectDialog expertDialog')
  dlg.onclose=()=>dlg.remove()
  const final=d.mode==='timeout'
- el('h2',final?'Final review after timeout':'Expert intervention',dlg)
+ el('h2',final?'Final evidence review':'Expert intervention',dlg)
  el('p','Only the text below can be sent. No automatic edits, Build approval or delivery.',dlg)
  const opt=el('details',null,dlg)
  el('summary','Optional excerpt · up to 500 characters',opt)
  const excerpt=el('textarea',null,opt)
  excerpt.maxLength=500;excerpt.placeholder='Optional sanitized detail. Never include secrets.'
+ const cost=el('div',null,dlg)
  const preview=el('pre',null,dlg)
  const allow=check(dlg,'Share this exact text with ChatGPT using subscription usage')
  const status=el('p','Preparing locally…',dlg)
@@ -31,7 +32,8 @@ function diagnosticDialog(f,d){
      packet=await api('/diagnostic',{...base,op:'preview',excerpt:excerpt.value})
      preview.textContent=packet.text
      status.textContent=packet.model+' · '+packet.effort+' · expires '+new Date(packet.expires*1000).toLocaleTimeString()
-     send.disabled=false
+     cost.replaceChildren();showEstimate(cost,packet.estimate)
+     send.disabled=!!packet.estimate?.over
    }catch(e){status.textContent=e.message}
    finally{update.disabled=false}
  }
@@ -64,9 +66,9 @@ function advicePanel(s,f){
  const signal=metrics?.signal
  const due=live&&d.due&&!d.used
  box.classList.toggle('attention',!!(due||signal&&!d.used))
- el('h3',final?'Developer timed out · final Expert review':due?'90-minute checkpoint · Expert help available':live?'Developer · Expert assistance':'Expert history',box)
- if(final)el('p','Independent verification did not finish. An assessment cannot certify, accept, restart or synchronize this work.',box)
- if(live&&!d.used)el('p',due?'Review the findings now. The Developer clock continues.':'The Developer keeps working. Desk prepares a checkpoint at 90 minutes.',box)
+ el('h3',final?'Final Expert assessment':due?d.minutes+'-minute checkpoint · Expert review due':live?'Developer · Expert assistance':'Expert history',box)
+ if(final)el('p','Verification needs owner attention. An assessment cannot certify, accept, restart or synchronize this work.',box)
+ if(live&&!d.used)el('p',due?'Review the findings now. The Developer clock continues.':'The Developer keeps working. Reviews are due at 30, 60 and 90 minutes. Sending evidence requires approval.',box)
  if(signal)el('p',signal,box)
  if(metrics){
    const values=Object.entries(metrics.width_counts).map(([v,n])=>v+' × '+n).join(', ')
@@ -79,9 +81,9 @@ function advicePanel(s,f){
  }
  const history=[...(f.earlierAdvice||[]),...(d?.history||[])]
  for(const m of history){
-   el('small',(m.job||f.job)+' · '+m.kind+' · '+m.decision+' · '+m.seconds+' s',box)
+   el('small',new Date(m.time*1000).toLocaleTimeString()+' · '+(m.job||f.job)+' · '+m.kind+' · '+m.decision+' · '+m.seconds+' s',box)
    el('p',m.message,box)
-   if(!m.job&&live&&m.kind===d.mode&&m.decision==='revise'&&!d.delivery){
+   if(!m.job&&live&&m.kind===d.mode&&m.slot===d.slot&&m.decision==='revise'&&!d.delivery){
      button(box,'Send guidance to '+f.developer,async()=>{
        if(confirm('Attach the displayed advice once to the next local request within this approved Build?'))
          await api('/diagnostic',{op:'queue',id:f.id,job:f.job,kind:d.mode,proof:m.digest,confirm:true})
@@ -89,5 +91,5 @@ function advicePanel(s,f){
    }
  }
  if(d?.delivery)el('p',d.delivery,box)
- if(d?.used&&!d.history.some(m=>m.kind===d.mode))el('p','Expert submission recorded · awaiting response. No duplicate call will be sent.',box)
+ if(d?.used&&!d.history.some(m=>m.kind===d.mode&&m.slot===d.slot))el('p','Expert submission recorded · awaiting response. No duplicate call will be sent.',box)
 }

@@ -37,7 +37,7 @@ function projectTree(data){
    if(hot){group.open=true;if(p.archived)archived.open=true}
    group.classList.toggle('selected',id===focusProject)
    const actions=el('div',null,group,'projectActions')
-   if(!p.archived&&!p.readonly){
+   if(!data.viewOnly&&!p.archived&&!p.readonly){
      const add=el('button','+ New change',actions)
      add.onclick=()=>{
        if(notes.get(id+':new')&&!confirm('Discard the unsent draft and start a blank change?'))return
@@ -48,7 +48,7 @@ function projectTree(data){
      }
    }
    const menu=el('button','•••',actions)
-   menu.hidden=!!p.readonly
+   menu.hidden=data.viewOnly||!!p.readonly
    menu.title='Project settings · '+p.name;menu.setAttribute('aria-label',menu.title)
    menu.onclick=()=>run(()=>projectOptions(id))
    const groups=new Map()
@@ -74,7 +74,7 @@ function projectTree(data){
        if(isBusyChange(f)){
          b.classList.add('hotRun')
          changeClock(b,lc.start)
-         lifeButton(item,f,'stop','Stop')
+         if(!data.viewOnly)lifeButton(item,f,'stop','Stop')
        }
        el('time',new Date(f.created*1000).toLocaleString(),b)
        b.onclick=()=>selectRun(f,id)
@@ -131,7 +131,7 @@ async function projectOptions(pid){
  }
  dlg.showModal()
  api('/resources').then(h=>{
-   if(dlg.isConnected)for(const name of Object.keys(h?.models||{}))if(name!==dev.value)el('option',name,dev)
+   if(dlg.isConnected)for(const name of Object.keys(h?.models||{}))if(h.models[name]&&name!==dev.value)el('option',name,dev)
  }).catch(()=>{if(dlg.isConnected)err.textContent='Model discovery unavailable. Current selection retained.'})
 }
 function composer(data,f){
@@ -151,19 +151,28 @@ function composer(data,f){
    mode.setAttribute('aria-label','Request type')
    el('strong',p.name,row)
    el('small','',row).id='syncFlag'
+   const developer=choice(row,[p.developer||data.developer]);developer.id='nextDeveloper'
+   developer.setAttribute('aria-label','Developer for next change')
+   developer.title='Developer for next change · Coder uses measurements and owner visual review'
+   api('/resources').then(h=>{
+     if(developer.isConnected)for(const [name,ctx] of Object.entries(h?.models||{})){
+       if(ctx&&name!==developer.value)el('option',name,developer)
+     }
+   }).catch(()=>{developer.title='Discovery unavailable · saved profile retained'})
    const edit=el('button','Project settings',row,'secondary')
    edit.onclick=()=>run(()=>projectOptions(pid))
    const line=el('div',null,host,'writeLine')
-   const input=el('textarea',null,line);input.rows=2;input.id='changeText';input.maxLength=1600
+   const input=el('textarea',null,line);input.rows=2;input.id='changeText';const recount=countBrief(input,host)
    input.placeholder='Describe the change and how to verify it…'
    const draft=()=>pid+':'+(mode.selectedIndex?f.id:'new')
    input.oninput=()=>notes.set(draft(),input.value)
-   mode.onchange=()=>{input.value=notes.get(draft())||'';if($('sendChange'))composer(current,current.flows.find(x=>x.id===f?.id))}
+   mode.onchange=()=>{developer.disabled=!!(mode.selectedIndex&&f?.ownerChoice?.can_change);input.value=notes.get(draft())||'';recount();if($('sendChange'))composer(current,current.flows.find(x=>x.id===f?.id))}
    mode.onchange()
    const redesign=check(row,'Allow redesign')
    redesign.parentElement.hidden=!!p.registered
    const send=button(line,'Preview request →',async()=>{
      const now=current.library[pid]
+     checkBrief(input)
      const goal=input.value.trim()
      if(now.sid&&current.copies.approval)throw Error(laptopPrompt(current.copies))
      if(!goal)throw Error('Describe the change first.')
@@ -189,7 +198,7 @@ function composer(data,f){
          return
        }
      }
-     const result=await api('/new',{pid,sid,redesign:redesign.checked,project:now.registered||'folder:'+sid,goal,parent,disabled:now.disabled||[],model:now.model||current.preferred||current.models[0],developer:now.developer||current.developer})
+     const result=await api('/new',{pid,sid,redesign:redesign.checked,project:now.registered||'folder:'+sid,goal,parent,disabled:now.disabled||[],model:now.model||current.preferred||current.models[0],developer:developer.value})
      notes.delete(draft());active=result.id;focusRun=result.id;editorKey='';awaiting=null
      folds.set('change'+(parent?(f.thread||parent):result.id),true)
    })

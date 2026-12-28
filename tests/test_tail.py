@@ -35,12 +35,12 @@ class TestTail(unittest.TestCase):
             srv=tail.start(root,web.Handler)
             self.addCleanup(srv.server_close)
             self.addCleanup(srv.shutdown)
-            def call(path,body=None,token='',ip='100.85.1.1',origin=url,user='owner'):
+            def call(path,body=None,token='',ip='100.85.1.1',origin=url,user='owner',agent='Windows NT'):
                 conn=http.client.HTTPConnection('localhost',timeout=4)
                 conn.sock=socket.socket(socket.AF_UNIX)
                 conn.sock.connect(str(root/'desk.sock'))
                 conn.request('POST' if body is not None else 'GET',path,json.dumps(body) if body is not None else None,
-                    {'Origin':origin,'Content-Type':'application/json','Tailscale-User-Login':user,'X-Forwarded-For':ip,'X-Desk-Session':token})
+                    {'User-Agent':agent,'Origin':origin,'Content-Type':'application/json','Tailscale-User-Login':user,'X-Forwarded-For':ip,'X-Desk-Session':token})
                 resp=conn.getresponse()
                 data=resp.read()
                 conn.close()
@@ -49,6 +49,13 @@ class TestTail(unittest.TestCase):
             self.assertEqual(call('/tail-login',{},user='other')[0],403)
             self.assertEqual(call('/tail-login',{},origin='https://wrong')[0],403)
             self.assertEqual(call('/unlock',{})[0],403)
+            mobile=call('/tail-login',{},agent='Safari iPhone')[1]['session']
+            self.assertTrue(call('/state',token=mobile)[1]['viewOnly'])
+            for path in ('/settings','/picture/foo','/DeskSetup.exe','/storage'):
+                self.assertEqual(call(path,token=mobile)[0],403)
+            for path in ('/new','/share','/edit-brief','/device','/pair-code','/lifecycle','/pick','/build'):
+                self.assertEqual(call(path,{},mobile)[0],403)
+            self.assertEqual(call('/logout',{},mobile)[0],200)
             key=call('/tail-login',{})[1]['session']
             self.assertEqual(call('/storage',token=key)[0],200)
             self.assertEqual(call('/storage',token=key,ip='100.85.1.2')[0],401)

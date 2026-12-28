@@ -109,6 +109,50 @@ class Laptop(unittest.TestCase):
         ws.finish(self.h,dict(self.flow,phase='owner_review'))
         self.assertEqual(self.pair()['status'],'synced')
 
+    def recovery(self,op):
+        t=ws.transfer(self.pair())
+        ws.manage(self.key,dict(op=op,sid=self.sid,proof=t['proof'],confirm=True))
+
+    def test_clean_merge_replay(self):
+        self.before['assets/app.js']=b'a\nb\nc\n'
+        self.after['assets/app.js']=b'a\nb\nC\n'
+        self.setup_step()
+        sf.atomic(self.pc/'assets/app.js',b'A\nb\nc\n')
+        self.client.tick()
+        self.assertIn('assets/app.js',ws.transfer(self.pair())['issue'])
+        self.recovery('merge-transfer')
+        send=self.client.send
+        def drop(op,**kw):
+            if op=='step_ack':raise ConnectionError()
+            return send(op,**kw)
+        self.client.send=drop
+        with self.assertRaises(ConnectionError):self.client.tick()
+        self.client.send=send
+        self.client.tick()
+        self.assertEqual(self.pair()['step']['state'],'merged')
+        self.assertEqual((self.pc/'assets/app.js').read_bytes(),b'A\nb\nC\n')
+        self.assertIsNone(ws.transfer(self.pair()))
+        self.assertNotIn('delivered',self.pair())
+
+    def test_end_restart_overlap(self):
+        self.setup_step()
+        sf.atomic(self.pc/'assets/app.js',b'local')
+        self.client.tick()
+        original=sf.scan(self.pc)[0]
+        self.recovery('merge-transfer')
+        self.client.tick()
+        self.assertIn('Overlapping',ws.transfer(self.pair())['issue'])
+        self.assertEqual(sf.scan(self.pc)[0],original)
+        t=ws.transfer(self.pair())
+        self.recovery('end-transfer')
+        self.client.tick()
+        self.assertEqual(ws.transfer(self.pair())['state'],'terminated')
+        with self.assertRaises(ValueError):ws.manage(self.key,dict(sid=self.sid,op='restart-transfer',confirm=True,proof=t['proof']))
+        sf.atomic(self.pc/'assets/app.js',b'initial')
+        self.recovery('restart-transfer')
+        self.client.tick()
+        self.assertEqual(sf.scan(self.pc)[0],self.after)
+
     def test_checkpoint_conflict(self):
         j=self.setup_step()
         (self.pc/'old.css').write_bytes(b'mine')
@@ -214,6 +258,20 @@ class Laptop(unittest.TestCase):
         self.assertEqual(sf.scan(self.pc)[0],self.after)
         self.assertFalse((self.draft/'approval.json').exists())
 
+    def test_final_transfer_recovery(self):
+        self.decide(self.decision_fixture())
+        (self.pc/'index.html').write_bytes(b'local')
+        self.client.tick()
+        self.assertEqual(self.pair()['status'],'conflict')
+        self.recovery('end-transfer')
+        self.client.tick()
+        self.assertEqual(self.pair()['status'],'terminated')
+        (self.pc/'index.html').write_bytes(b'hello')
+        self.recovery('restart-transfer')
+        self.client.tick()
+        self.assertEqual(self.pair()['status'],'synced')
+        self.assertEqual(sf.scan(self.pc)[0],self.after)
+
     def test_owner_accept(self):
         b=self.decision_fixture()
         for arg in [dict(confirm=False),dict(proof='wrong'),dict(sync=False)]:
@@ -226,6 +284,14 @@ class Laptop(unittest.TestCase):
         self.assertEqual(self.pair()['status'],'synced')
         self.assertEqual(sf.scan(self.pc)[0],self.after)
         with self.assertRaises(ValueError):self.decide(b)
+
+    def test_text_profile_needs_visual_confirmation(self):
+        b=dict(self.decision_fixture(False),unverified=True)
+        path=e.locate(self.flow['runs'][0])/'report.json'
+        sf.save(path,dict(e.read(path),visual_pending=True))
+        with self.assertRaisesRegex(ValueError,'screenshots'):self.decide(b)
+        self.decide(dict(b,visualReviewed=True))
+        self.assertTrue(e.read(self.h/'state.json')['owner_result']['visualReviewed'])
 
     def test_owner_unverified(self):
         b=self.decision_fixture(False)

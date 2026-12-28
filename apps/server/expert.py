@@ -26,7 +26,7 @@ def validate(result, phase):
     return result
 
 
-def prompt(packet):
+def prompt(packet,*,desk=False):
     if set(packet)!={'phase','brief','evidence','expert','role','nonce'} or packet['phase'] not in ('plan','review'):
         raise ValueError('Unknown packet')
     role=ROLE.read_text(encoding='utf-8')
@@ -40,7 +40,7 @@ def prompt(packet):
     if packet['phase']=='review' and not packet['evidence'].get('passed'):
         text+=' Failed execution: never accept. Distinguish invalid checks, product defects and infrastructure. Return revise for a bounded repair retaining original requirements, blocked for infrastructure. '
     text+='\n'+json.dumps([packet['brief'],packet['evidence']],ensure_ascii=False,separators=(',',':'))
-    if len(text.encode())>LIMIT or re.search(r'(?i)bearer\s+|sk-[\w-]{15,}|-----BEGIN|(?:password|token|secret|api[_-]?key)\s*[:=]',text):
+    if (not desk and len(text.encode())>LIMIT) or re.search(r'(?i)bearer\s+|sk-[\w-]{15,}|-----BEGIN|(?:password|token|secret|api[_-]?key)\s*[:=]',text):
         raise ValueError('Review and minimize the brief. Oversized or potentially sensitive.')
     return text
 
