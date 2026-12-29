@@ -19,6 +19,10 @@ SCHEMA = dict(type='object',additionalProperties=False,required=['decision','mes
 
 
 def validate(result, phase):
+    if phase=='review' and isinstance(result,dict) and result.get('decision') in ('fix_test','retest'):
+        keys={'message','decision'}|({'selectors'} if result['decision']=='fix_test' else set())
+        if set(result)!=keys or not isinstance(result.get('message'),str) or not 1<=len(result['message'])<=1050:raise ValueError('Invalid review')
+        return result
     choices=['plan','question','blocked'] if phase=='plan' else ['accept','revise','blocked','question']
     if (set(result)-({'contract'} if phase=='plan' else set())!=set(SCHEMA['required']) or result['decision'] not in choices
         or not isinstance(result['message'],str) or not 1<=len(result['message'].strip())<=1050):

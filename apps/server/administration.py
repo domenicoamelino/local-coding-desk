@@ -64,7 +64,7 @@ def validate(v):
     if v['expert'] not in account.MODELS or v['effort'] not in ('low','medium','high'):raise ValueError('Unknown model or effort')
     if set(v['roles'])!={'expert','developer'} or any(not isinstance(x,str) or len(x)>900 or re.search(r'(?i)sk-[\w-]{15,}|bearer\s|-----BEGIN|password\s*[:=]',x) for x in v['roles'].values()):
         raise ValueError('Keep role guidance under 900 characters without credentials')
-    for k,lo,hi in [('expertBudget',1024,32768),('reserve',d['reserve'],1048576),('corrections',1,2),('output',512,d['output']),('retention',0,365)]:
+    for k,lo,hi in [('expertBudget',1024,32768),('reserve',d['reserve'],1048576),('corrections',1,3),('output',512,d['output']),('retention',0,365)]:
         if type(v[k])!=int or not lo<=v[k]<=hi:raise ValueError('Out of range: '+k)
     if v['developer']!=get()['developer'] and not models().get(v['developer']):
         raise ValueError('Select a verified model profile')

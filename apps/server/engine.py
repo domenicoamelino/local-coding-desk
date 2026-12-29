@@ -58,7 +58,7 @@ def revision(repo):
 
 
 def dynamic(plan):
-    foundation.keys(plan,'prompt files edit create remove baseline assertions snapshot redesign')
+    foundation.keys(plan,'prompt files edit create remove baseline assertions snapshot redesign'+(' visual' if 'visual' in plan else ''))
     if not JOB.fullmatch(plan['snapshot']) or type(plan['redesign'])!=bool:raise ValueError('Bad folder')
     if not 1<=len(plan['prompt'])<=24000:raise ValueError('Invalid goal')
     for k in ('files','edit','create','remove'):
@@ -71,6 +71,9 @@ def dynamic(plan):
     foundation.keys(b,'requirements')
     if not 1<=len(b['requirements'])<=15 or any(not isinstance(s,str) or not 1<=len(s)<=140 for s in b['requirements']):
         raise ValueError('Invalid requirements')
+    if 'visual' in plan:
+        import acceptance
+        return acceptance.validate(plan)
     steps=plan['assertions']
     if not isinstance(steps,list) or not 1<=len(steps)<=25:raise ValueError('Invalid browser checks')
     checked=set()
@@ -241,7 +244,7 @@ def profile(dev, plan):
                 policies=[rule('provider.use','*','deny'),rule('provider.use','local')],
                 permissions=permissions,instructions=['/opt/developer.md',KIT+'AGENTS.md'],
                 mcp=dict(servers=dict(desk_playwright=dict(type='local',command=['node','/opt/runtime/link.mjs'],
-                                                          codemode=False,timeout={'execution':90000}))))
+                                                          codemode=False,timeout={'execution':180000 if 'visual' in plan else 90000}))))
 
 
 def event(job,kind,**data):
@@ -302,7 +305,9 @@ def box(job,meta,role,cmd):
     elif role in ('baseline','verify'):
         bind('evidence','/evidence',True)
     if role in ('browser','baseline','verify'):
-        for file in ('run.mjs','schema.mjs','server.mjs'):
+        if role in ('baseline','verify'):
+            args.extend(['--mount',f"type=bind,src={Path(__file__).resolve().parent/'runtime'/(role+'.mjs')},dst=/opt/runtime/{role}.mjs,readonly"])
+        for file in ('run.mjs','schema.mjs','server.mjs','baseline.mjs','functional.mjs','discover.mjs'):
             source=foundation.ROOT/'browser-kit'/file
             args.extend(['--mount',f'type=bind,src={source},dst=/opt/kit/{file},readonly'])
     if role in ('baseline','verify','browser','measure'):args.extend(browser_flags())
@@ -353,6 +358,10 @@ def prepare(job,meta):
     save(req/'opencode.json',profile(dev,plan))
     baseline=dict(plan['baseline'])
     if plan.get('redesign'):baseline['maxChangedPercent']=100
+    if 'visual' in plan and not plan.get('redesign'):
+        save(req/'visual.json',plan['visual'])
+        baseline['selectors']=plan['visual']['protected']
+    elif 'visual' in plan:save(req/'visual.json',{})
     save(req/'baseline.json',baseline)
     save(req/'checks.json',dict(project='/project',goal='Independent owner assertions',
                                  width=plan['baseline'].get('width',1280),steps=plan['assertions']))
@@ -362,7 +371,7 @@ def prepare(job,meta):
         'For desk_playwright_validate use exactly this fresh baseline (do not use index.html as the page): '+
         json.dumps(dict(project='/project',goal='Verify the approved requirements',page='/',width=plan['baseline'].get('width',1280),session='fresh',final=dev['model']!=CODER))+
         '. Use numbered check assertions for '+
-        json.dumps(plan['baseline']['requirements'])+'. Use these exact steps on the fresh page: '+json.dumps(plan['assertions'])+
+        json.dumps(plan['baseline']['requirements'])+'. Use these exact steps on the fresh page: '+(json.dumps([{'action':'contract'}])+' (this replays the approved complete acceptance suite). Contract: '+json.dumps(plan['assertions']) if 'visual' in plan else json.dumps(plan['assertions']))+
         ('. Text-only model. Use final=false and report measured results. Never call observe. Owner reviews screenshots. ' if dev['model']==CODER else
         '. Call desk_playwright_observe immediately with the exact returned ticket UUID and the five digits '+
         'from the FIRST image footer of the latest final call. Only one attempt per ticket. ')+
@@ -405,19 +414,20 @@ def execute(job,meta):
     prepare(job,meta)
     if len(str(job/'inference/model.sock').encode())>=108:
         raise ValueError('Use a shorter LCD_HOME path')
-    with Proxy(job/'inference/model.sock',cfg,lambda k,**kw:event(job,k,**kw)):
-        with (job/'browser.log').open('wb') as log:
-            proc=sp.Popen(box(job,meta,'browser',['node','/opt/runtime/browser.mjs']),stdout=log,stderr=sp.STDOUT)
-            try:
-                for _ in range(100):
-                    if (job/'bridge/mcp.sock').is_socket():break
-                    if proc.poll() is not None:raise RuntimeError('Browser stopped')
-                    time.sleep(.2)
-                else:raise RuntimeError('Browser startup timeout')
-                stage(job,meta,'developer',['node','/opt/runtime/develop.mjs'],timeout=DEVELOPER_MINUTES * 60)
-            finally:
-                cleanup(job)
-                proc.wait(timeout=15)
+    if not meta.get('recovery',{}).get('verify_only'):
+        with Proxy(job/'inference/model.sock',cfg,lambda k,**kw:event(job,k,**kw)):
+            with (job/'browser.log').open('wb') as log:
+                proc=sp.Popen(box(job,meta,'browser',['node','/opt/runtime/browser.mjs']),stdout=log,stderr=sp.STDOUT)
+                try:
+                    for _ in range(100):
+                        if (job/'bridge/mcp.sock').is_socket():break
+                        if proc.poll() is not None:raise RuntimeError('Browser stopped')
+                        time.sleep(.2)
+                    else:raise RuntimeError('Browser startup timeout')
+                    stage(job,meta,'developer',['node','/opt/runtime/develop.mjs'],timeout=min(DEVELOPER_MINUTES * 60,meta.get('recovery',{}).get('dev_seconds',7200)))
+                finally:
+                    cleanup(job)
+                    proc.wait(timeout=15)
     after=inventory(job/'project')
     changed=changed_files(plan,meta['files'],after)
     if 'snapshot' in plan and sum((job/'project'/n).stat().st_size for n in after)>sf.LIMIT:
@@ -429,7 +439,7 @@ def execute(job,meta):
             stage(job,meta,'syntax',['node','--check','./'+name])
         if name.endswith('.py'):
             stage(job,meta,'syntax',['python3','-I','-c','import ast,sys;ast.parse(open(sys.argv[1]).read())',name])
-    stage(job,meta,'verify',['node','/opt/runtime/verify.mjs'])
+    stage(job,meta,'verify',['node','/opt/runtime/verify.mjs'],timeout=185)
     probe=meta.get('recovery',{}).get('probe')
     if probe:
         import recovery
@@ -523,7 +533,9 @@ def main():
     unit='lcd2-'+job.name
     if args.command=='approve':
         approval(job,args.digest,args.trusted_offline_browser)
-        sp.run(['systemd-run','--user','--collect','--unit='+unit,f'--property=RuntimeMaxSec={JOB_MINUTES}min',
+        budget=read(job/'proposal.json').get('recovery',{})
+        seconds=min(JOB_MINUTES*60,budget.get('dev_seconds',7200)+budget.get('overhead_seconds',1800))
+        sp.run(['systemd-run','--user','--collect','--unit='+unit,f'--property=RuntimeMaxSec={seconds}s',
                 '--property=TimeoutStopSec=60','--setenv=LCD_HOME='+str(ROOT),
                 sys.executable,'-B',str(Path(__file__).resolve()),'_run',job.name],check=True)
     elif args.command=='_run':

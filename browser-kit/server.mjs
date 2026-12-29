@@ -3,7 +3,7 @@ import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js'
 import {z} from 'zod'
 import {schema} from './schema.mjs'
 import {classify} from './observations.mjs'
-import {accessSync} from 'node:fs'
+import {accessSync,readFileSync,existsSync} from 'node:fs'
 // A stale MCP process may still advertise tools after a checkout changes.
 for(const file of ['run','vision','paths','observations','pixels','review','edge','baseline','receipt']){
   accessSync(new URL('./'+file+'.mjs',import.meta.url))
@@ -25,7 +25,12 @@ server.registerTool('validate',{
       if(current.root!==target(args.project).root)throw Error('Live browser requires matching OpenCode project')
       model=current.model
     }
-    const r=await run(args,{id,model})
+    const contract=args.steps.some(x=>x.action==='contract')
+    if(contract){
+      if(args.steps.length!==1||args.session!=='fresh'||args.project!=='/project'||!existsSync('/request/visual.json'))throw Error('Use one contract step on the approved fresh page')
+      Object.assign(args,JSON.parse(readFileSync('/request/checks.json')))
+    }
+    const r=await run(args,{id,model,contract})
     const images=await delivery(r,args.project,extra?._meta?.['ai.opencode/sessionID'])
     if(args.final)issue(r,images,id,args.project)
     else r.completion={status:'exploratory only',reasons:['Use final:true for acceptance evidence']}

@@ -216,3 +216,14 @@ article p{white-space:pre-wrap}
 .viewer #newProject,.viewer #account,.viewer #prefs,.viewer .projectActions{display:none!important}
 @media(max-width:700px){.viewer .inspect,.viewer .cards{display:grid;grid-template-columns:minmax(0,1fr)}.viewer .pipeline{overflow-x:auto}.viewer .terminal{max-height:42vh}}
 .viewer #models{font:12px monospace;overflow:auto;white-space:nowrap}
+
+.deskCosts{margin:12px 0;border-block:1px solid var(--edge);padding:10px 0}
+.deskCosts summary{font-weight:600;color:var(--fg)}
+.deskCosts .row{margin:12px 0}
+.deskCosts .stat:nth-child(3){border-left:3px solid var(--green)}
+.meterScroll{overflow:auto;margin:10px 0}
+.deskCosts table{width:100%;border-collapse:collapse;font:12px/1.5 var(--mono);white-space:nowrap}
+.deskCosts :is(th,td){text-align:right;padding:7px 10px;border-bottom:1px solid var(--edge)}
+.deskCosts :is(th,td):first-child{text-align:left}
+.deskCosts th{background:var(--rail)}
+.deskCosts p{font-size:12px}

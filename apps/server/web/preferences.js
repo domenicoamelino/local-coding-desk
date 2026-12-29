@@ -34,7 +34,7 @@ async function loadPanel(name){
  const note=t=>el('p',t,view)
  if(name==='General'){
    field(view,'Server display name','name')
-   field(view,'Maximum correction cycles','corrections',[1,2]).oninput=e=>draft.corrections=Number(e.target.value)
+   field(view,'Maximum correction cycles','corrections',[1,2,3]).oninput=e=>draft.corrections=Number(e.target.value)
    note('Preferences apply to new requests. Disabling an operation can also block pending approvals.')
    line(view,'Owner access','Private connection · 8-hour session')
    line(view,'Development jobs','One at a time')

@@ -19,3 +19,16 @@ console.log('Traffic stages OK')
 
 assert.equal(ctx.progress({phase:'question',runs:[]}).mode,'waiting')
 assert.equal(ctx.progress({phase:'question',runs:['a']}).i,4)
+
+const costFixture={developer:'Coder',expertMeter:{input:2406,output:295,calls:1},attempts:[
+ {duration:100,localUsage:{input:1465425,output:8130,calls:30}}],deliveryConfirmed:true}
+const estimate=ctx.costSummary([costFixture],90)
+assert.equal(estimate.expert.usd.toFixed(6),'0.031048')
+assert.equal(estimate.expert.credits.toFixed(4),'0.7762')
+assert.equal(estimate.full.toFixed(2),'2.06')
+assert.equal(estimate.models.Coder.delivered,1)
+assert.equal(estimate.models.Coder.verified,0)
+assert.equal(ctx.costSummary([costFixture],0).full.toFixed(2),'12.08')
+assert.equal(ctx.costSummary([],90).reduction,null)
+assert.equal(ctx.costSummary([{...costFixture,attempts:[...costFixture.attempts,{duration:4}]}],0).missing,1)
+console.log('Cost and credit scenarios passed')

@@ -46,15 +46,15 @@ export async function styles(page,selectors){
  }
  return values
 }
-export async function baseline(project,input){
+export async function baseline(project,input,visual){
  const opts=spec.parse(input),grant=target(project)
  if(new Set(opts.requirements).size!==opts.requirements.length)throw Error('Duplicate requirement')
  const selectors=[...new Set(['body',...opts.selectors])]
  const source=revision(grant.root)
  const {run}=await import('./run.mjs')
- const r=await run({project,page:opts.page,width:opts.width,goal:'Pre-edit baseline',steps:[{action:'capture'}]}, {record:selectors})
+ const r=await run({project,page:opts.page,width:opts.width,goal:'Pre-edit baseline',steps:[{action:'capture'}]}, {record:selectors,visual})
  if(r.status==='failed'||!r.initial)throw Error('No baseline saved. '+r.errors.join(' ')+' '+r.review)
- const entry={...opts,selectors,source,run:path.basename(path.dirname(r.review)),styles:r.initial}
+ const entry={...opts,visual,regions:r.regions,selectors,source,run:path.basename(path.dirname(r.review)),styles:r.initial}
  const list=roots(),item=list.find(x=>x.root===grant.root&&x.url===grant.url)
  if(!item)throw Error('Project authorization changed')
  item.baseline=entry
@@ -78,7 +78,7 @@ export function assess(r){
   if(b.changes.length)reasons.push('Original computed styles changed')
   if(b.diff.percent>b.maxChangedPercent)reasons.push('Initial pixels changed. Owner must review the difference.')
   b.requirements.forEach((description,n)=>{
-   if(!r.steps.some(x=>x.requirement===n+1&&x.pass===true&&['check','compare','restore'].includes(x.action)))
+   if(!r.steps.some(x=>x.requirement===n+1&&x.pass===true&&['check','compare','restore','compareState'].includes(x.action)))
     reasons.push('Missing assertion '+(n+1)+' · '+description)
   })
  }

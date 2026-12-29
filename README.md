@@ -1,5 +1,7 @@
 # Local Coding Desk
 
+[MVP.6K · Cost & Savings](docs/mvp-costs.md)
+
 [MVP.6J · Diagnose and resolve a laptop sync](docs/mvp-sync-recovery.md)
 
 [MVP.6I — Select a Developer, approve scheduled reviews and track 15,000 tokens](docs/mvp-expert-intervention.md)
@@ -102,3 +104,7 @@ The supported client is Windows x64. Use the existing protected SMARTINIÃ¢â�
 Keep local settings, project copies, logs and SSH material private. They are excluded from Git. See [migration and verification](docs/setup.md#move-to-another-pc). The static [documentation site](docs/index.md) is separate from the live control page.
 
 [Sync development changes to your laptop](docs/mvp-sync.md) · early copies, conflict recovery and per-attempt backups.
+
+### MVP.6L
+
+[Functional verification, optional automatic corrections, approval boundaries, Telegram and test guide](docs/mvp-functional.md)

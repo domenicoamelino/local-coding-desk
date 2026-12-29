@@ -605,7 +605,7 @@ function render(data){
    if(f.report)detail('Checks and results',{...f.report,...f.evidence,...f.geometry}).open=true
  }
  const send=(path,more={})=>api(path,{id:f.id,digest:f.preview?.digest||f.digest,...more})
- if(f.phase==='question')return
+ if(f.phase==='question'||f.verification?.mode==='Automatic')return
  if(f.repair?.problem)repairPanel(s,f.repair,send)
  else if(f.preview){
    el('h3',f.phase==='plan'?'Review what goes to OpenAI':'Review the test evidence',s)
@@ -627,10 +627,10 @@ function render(data){
    else el('p','Already submitted. If no decision arrives, check the account and start a fresh reviewed request.',s)
  }else if(f.phase==='owner_approval'){
    if(!f.approved){
-     if(f.sid&&f.runs.length>1&&f.messages.at(-1)?.result.decision==='revise')button(s,'Recheck previous single-file evidence',()=>send('/more-evidence'),'secondary')
+     if(!f.verification&&f.sid&&f.runs.length>1&&f.messages.at(-1)?.result.decision==='revise')button(s,'Recheck previous single-file evidence',()=>send('/more-evidence'),'secondary')
      const proposal=el('details',null,s,'buildProposal')
      proposal.open=!f.ownerChoice
-     el('summary','Start a separate Build · '+f.job,proposal)
+     el('summary',(f.continuation?.verify_only?'Recheck the same implementation · ':'Start a separate Build · ')+f.job,proposal)
      const build=proposal
      if(f.plan.redesign)el('p','Redesign enabled for this request. Original style checks are relaxed. If unintended, start again with redesign off.',build)
      el('pre',JSON.stringify(f.plan,null,2),build)
@@ -646,9 +646,11 @@ function render(data){
      if(!f.trusted)el('p','The Desk checks the Chromium sandbox before starting this Build.',build)
      const alt=f.trusted&&check(build,'Trusted sample only · use offline container isolation without Chromium’s internal sandbox')
      el('p',f.sid?'Laptop folder · '+f.project:'Server project · '+f.project+' · No changes will return to your laptop.',build)
-     button(build,'Approve Build',()=>{
-       if(!confirm('Start Developer Build '+f.job+' for '+f.project+'? This runs new development.'+(f.ownerChoice?' This will NOT accept '+f.ownerChoice.job+'.':'')))return
-       return send('/build',{intent:'start-build',job:f.job,insteadOf:f.ownerChoice?.proof,images:images.checked,stepSync:early?.checked===true,sync:sync?.checked===true,container:alt?.checked===true})
+     const auto=f.verification&&!f.roles?.expert&&f.runs.length===1&&!f.plan.remove?.length&&check(build,'Automatic verification and corrections (optional) · send the approved goal, tests and structured results to ChatGPT. Allow up to '+f.verification.limit+' same-scope Qwen corrections, 15,000 estimated Expert tokens. No raw logs, images or code to ChatGPT. No automatic sync. Final decision stays yours.')
+     button(build,f.continuation?.verify_only?'Approve checks only':'Approve Build',()=>{
+       if(auto?.checked&&(sync?.checked||early?.checked||alt?.checked))throw Error('Disable automatic sync and browser fallback for this mode.')
+       if(f.continuation?.verify_only?!confirm('Replay checks on the preserved implementation without development?'):!confirm('Start Developer Build '+f.job+' for '+f.project+'? This runs new development.'+(f.ownerChoice?' This will NOT accept '+f.ownerChoice.job+'.':'')))return
+       return send('/build',{automatic:!!auto?.checked,cycleConsent:auto?.checked?'summary-v1':null,intent:'start-build',job:f.job,insteadOf:f.ownerChoice?.proof,images:images.checked,stepSync:early?.checked===true,sync:sync?.checked===true,container:alt?.checked===true})
      })
    }else if(!f.report){
      if(!f.lifecycle)button(s,'Stop job',async()=>{if(confirm('Stop this local Build?'))await send('/stop')},'secondary')

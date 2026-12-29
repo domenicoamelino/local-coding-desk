@@ -35,7 +35,7 @@ class Foundation(unittest.TestCase):
 
     def test_incompatible_values(self):
         for group, key, bad in [
-            ("expert", "max_reviews", 3), ("expert", "api_key", "forbidden"),
+            ("expert", "max_reviews", 4), ("expert", "api_key", "forbidden"),
             ("developer", "output", 131072), ("developer", "context", True),
             ("developer", "endpoint", "http://127.0.0.1:11434/v1"),
             ("resources", "integration", "standalone"),

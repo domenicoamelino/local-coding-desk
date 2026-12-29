@@ -1,3 +1,104 @@
+// Standard short-context Astra reference. Never used for billing or approval.
+let savingsScope='This change', savingsCache=90
+function costSummary(flows,cache){
+ const expert={input:0,output:0,calls:0},local={input:0,output:0,calls:0}
+ let missing=0,seconds=0,verified=0,delivered=0
+ const models=new Map()
+ for(const f of flows){
+   const meter=f.expertMeter||expertUsage(f)
+   expert.input+=meter.input;expert.output+=meter.output
+   expert.calls+=f.changeBudget?.calls??meter.calls??0
+   missing+=Number(meter.missing||0)
+   const attempts=f.attempts||[]
+   let runtime=0
+   for(const a of attempts){
+     runtime+=a.duration||0
+     const u=a.localUsage
+     if(!u){if(a.duration)missing++;continue}
+     local.input+=u.input;local.output+=u.output;local.calls+=u.calls
+     missing+=u.missing||0
+     if(a.duration&&!u.calls)missing++
+   }
+   seconds+=runtime
+   if(!attempts.some(a=>a.duration!=null))continue
+   const model=f.developer||'Unknown'
+   const row=models.get(model)||{changes:0,seconds:0,verified:0,delivered:0}
+   row.changes++;row.seconds+=runtime
+   if(f.evidence?.passed===true||f.ownerResult?.passed===true){row.verified++;verified++}
+   if(f.deliveryConfirmed){row.delivered++;delivered++}
+   models.set(model,row)
+ }
+ function price(m,pct){
+   const cached=m.input*pct/100
+   const ordinary=m.input-cached
+   m.usd=(8*ordinary+.4*cached+40*m.output)/1e6
+   m.credits=(200*ordinary+10*cached+1000*m.output)/1e6
+ }
+ price(expert,0);price(local,cache)
+ const full=local.usd+expert.usd
+ return {reference:'GPT-6.3 Astra standard',cache,changes:flows.length,expert,local,full,avoided:local.usd,
+   reduction:full?100*local.usd/full:null,missing,seconds,verified,delivered,models:Object.fromEntries(models)}
+}
+function verificationPanel(s,f){if(f.verification){
+   const v=f.verification, box=el('details',null,s,'acceptancePanel')
+   box.open=v.mode==='Automatic'||!!f.plan&&!f.approved
+   const latest=v.attempts.find(a=>a.job===f.job), done=latest?.checks.filter(x=>x.checked&&!x.failed).length||0
+   el('summary','Functional verification / '+v.mode+' / '+done+' of '+(f.plan?.baseline?.requirements?.length||0)+' checked successfully',box)
+   if(v.mode==='Automatic'&&!current?.viewOnly)button(box,'Pause automatic corrections',()=>api('/pause-cycle',{id:f.id}),'secondary')
+   el('p','Expert usage / '+v.usage.map(x=>x.phase+' '+x.tokens+' tokens ($'+((x.input*8+x.output*40)/1e6).toFixed(3)+' ref.)').join(' / '),box)
+   for(const [i,title] of (f.plan?.baseline?.requirements||[]).entries()){
+     const row=el('details',null,box), check=latest?.checks[i]
+     el('summary',(check?.failed?'FAIL':check?.checked?'PASS':'PENDING')+' / AC'+(i+1)+' / '+title,row)
+     for(const a of v.attempts){
+       const x=a.checks[i]
+       if(x)el('p',a.job+' / '+x.checked+' checks / '+x.failed+' failed '+(x.issue||'')+(x.step?' / step '+x.step:'')+(x.iteration?' / iteration '+x.iteration:'')+(x.actual!=null?' / expected '+x.expected+', got '+x.actual:''),row)
+     }
+   }
+   if(f.messages?.length)el('p','Expert / '+f.messages.at(-1).result.message,box)
+   for(const a of v.attempts)el('p',a.job+' / unexpected pixels '+(a.visual?.unexpected??'unavailable')+' / '+a.issues.join(', '),box)
+   el('p','Screenshots are under Attempts. A passing assertion alone does not certify the full Build.',box)
+ }
+}
+function costPanel(s,f){
+ const box=el('details',null,s,'deskCosts')
+ const summary=el('summary','Cost & Savings',box)
+ const controls=el('div',null,box,'row')
+ const scope=choice(controls,['This change','Today','This month','All history'])
+ scope.setAttribute('aria-label','Cost period');scope.value=savingsScope
+ const label=el('label','Assumed cached Developer input ',controls)
+ const cache=choice(label,['0%','50%','80%','90%','95%'])
+ cache.value=savingsCache+'%'
+ const body=el('div',null,box)
+ function draw(){
+   savingsScope=scope.value;savingsCache=parseInt(cache.value,10)
+   const now=new Date()
+   const start=new Date(now.getFullYear(),now.getMonth(),savingsScope==='Today'?now.getDate():1)
+   const flows=savingsScope==='This change'?[f]:current.flows.filter(x=>savingsScope==='All history'||x.created*1000>=start)
+   const r=costSummary(flows,savingsCache)
+   const money=n=>'$'+n.toFixed(n<1?3:2)
+   const pct=r.reduction==null?'—':r.reduction.toFixed(1)+'%'
+   summary.textContent='Cost & Savings · '+savingsScope+' · '+money(r.avoided)+' estimated API usage avoided'+(r.missing?' · partial':'')
+   body.replaceChildren()
+   const cards=el('div',null,body,'cards')
+   for(const [name,value,note] of [['Expert equivalent',money(r.expert.usd),r.expert.credits.toFixed(2)+' credits'],['All OpenAI estimate',money(r.full),(r.expert.credits+r.local.credits).toFixed(2)+' credits'],['Estimated savings',money(r.avoided),pct+' of comparable usage'],['Completed job time',(r.seconds/60).toFixed(1)+' min',r.changes+' changes']]){
+     const card=el('div',null,cards,'stat')
+     el('small',name,card);el('strong',value,card);el('small',note,card)
+   }
+   function table(headers,rows){
+     const t=el('table',null,el('div',null,body,'meterScroll'))
+     const tr=el('tr',null,t)
+     for(const h of headers)el('th',h,tr)
+     for(const row of rows){const line=el('tr',null,t);for(const v of row)el('td',v,line)}
+   }
+   table(['Role','Calls','Input tokens','Output tokens','USD equivalent'],[['Expert',r.expert],['Local Developer',r.local]].map(([k,v])=>[k,v.calls,v.input.toLocaleString(),v.output.toLocaleString(),money(v.usd)]))
+   if(Object.keys(r.models).length)table(['Developer','Changes with finished jobs','Minutes','Checks passed','Delivery rate'],Object.entries(r.models).map(([m,v])=>[m,v.changes,(v.seconds/60).toFixed(1),v.verified,v.delivered+'/'+v.changes+' · '+Math.round(100*v.delivered/v.changes)+'%']))
+   if(r.missing)el('p','Partial estimate · '+r.missing+' missing or incomplete usage records.',body,'over')
+   el('p','GPT-6.3 Astra standard reference per million tokens · $8 input / $0.40 cached / $40 output. Expert input assumed uncached. Same token volume, excluding electricity. Actual subscription charges and alternative model behaviour can differ.',body)
+   el('p','Grouped by change creation date on this device. Counts reported replies across attempts. Delivery means a confirmed final sync, separate from verification.',body)
+ }
+ scope.onchange=cache.onchange=draw;draw()
+}
+
 function trafficPanel(s,f,copy,stage){
  const seconds=n=>n==null?'Pending':Math.round(n*10)/10+' s'
  const attempts=f.attempts||[]
@@ -22,6 +123,8 @@ function trafficPanel(s,f,copy,stage){
    el('small',n(tokens.input)+' input · '+n(tokens.output)+' output',card)
   }
  }
+ verificationPanel(s,f)
+ costPanel(s,f)
  if(!current?.viewOnly&&!['frozen','stopping'].includes(f.lifecycle?.state))advicePanel(s,f)
  if(newest)el('p','Last event · '+newest.stage+' · '+new Date(newest.time*1000).toLocaleString(),s)
  if(f.recovery)el('p','Recovered · '+f.recovery.source+' · '+f.recovery.reason,s)
@@ -41,7 +144,7 @@ function trafficPanel(s,f,copy,stage){
    }
  }
  if(current?.viewOnly)return
- const report={request:f.id,project:f.project,goal:f.goal,created:new Date(f.created*1000),status,
+ const report={costEstimate:costSummary([f],savingsCache),request:f.id,project:f.project,goal:f.goal,created:new Date(f.created*1000),status,
    expert:f.model,developer:f.developer,expertSeconds:expert,expertUsage:tokens,expertAssessments:[...(f.earlierAdvice||[]),...(f.diagnostic?.history||[])],finishedJobSeconds:duration,
    attempts,decisions:messages,clarifications:f.answers,recovery:f.recovery,issue:f.failure||f.repair?.problem,events,
    checks:f.report,evidence:f.evidence,geometry:f.geometry,transfer:copy?.status}

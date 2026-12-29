@@ -1,3 +1,4 @@
+import {expand,readValue,stateCheck,regions,visual} from './functional.mjs'
 import {inspect,InvalidTest,classify} from './observations.mjs'
 import {delta} from './pixels.mjs'
 import fs from 'node:fs'
@@ -22,7 +23,8 @@ import {styles,compareBaseline,revision,assess} from './baseline.mjs'
 const sessions=new Map()
 export async function run(input,control={}){
   const started=performance.now()
-  const opts=schema.parse(input)
+  const opts=schema.parse(control.contract?{...input,steps:[{action:'capture'}]}:input)
+  if(control.contract)opts.steps=expand(input.steps)
   const grant=target(opts.project)
   const {root,url}=grant
   const keep=['start','continue'].includes(opts.session),resume=['continue','finish'].includes(opts.session)
@@ -54,7 +56,7 @@ export async function run(input,control={}){
   }else{
   browser=await chromium.launch({channel:edge?'msedge':undefined,chromiumSandbox:!(process.platform==='linux' && process.env.LCD_BROWSER_ISOLATION==='offline-container' && process.getuid()!==0 && fs.existsSync('/.dockerenv')),headless:true,
     args:['--disable-background-networking','--disable-extensions','--disable-sync','--disable-quic','--force-webrtc-ip-handling-policy=disable_non_proxied_udp','--host-resolver-rules=MAP * ~NOTFOUND']})
-  timeout=setTimeout(()=>browser.close().catch(()=>{}),65000)
+  timeout=setTimeout(()=>browser.close().catch(()=>{}),control.contract?160000:65000)
     ctx=await browser.newContext({serviceWorkers:'block',acceptDownloads:false,viewport:{width:opts.width,height:800},permissions:[]})
     ctx.setDefaultTimeout(3500)
     const blocked=value=>{live.interrupted=true;if(live.result.blocked.length<10)live.result.blocked.push(value)}
@@ -113,24 +115,31 @@ export async function run(input,control={}){
     }
     if(!resume)await page.goto(start.href,{waitUntil:'load',timeout:10000})
     result.before=await snap('before')
+    if(control.discover)result.discovery=await page.evaluate(()=>({
+      controls:[...document.querySelectorAll('button,input,select,textarea,form,dialog,[role=button],[draggable=true]')].slice(0,40).map(x=>[x.tagName,x.id.slice(0,48),(x.getAttribute('aria-label')||x.innerText||x.type||'').trim().slice(0,38)]),
+      storageKeys:Object.keys(localStorage).slice(0,12).map(k=>k.slice(0,60))
+    }))
+    if(control.record&&control.visual)result.regions=await regions(page,control.visual)
     const selectors=control.record||grant.baseline?.selectors
     if(selectors&&!resume&&(control.record||opts.final||opts.page===grant.baseline.page&&opts.width===grant.baseline.width)){
       result.initial=await styles(page,selectors)
       if(!control.record){
         compareBaseline(result,grant.baseline,dir,opts)
+        if(grant.baseline.visual)visual(dir,result,grant.baseline.regions,await regions(page,grant.baseline.visual))
         result.current=revision(root)
       }
     }
     captures.set('',result.before)
-    let checks=0
+    let checks=0;const stacks=new Map()
     for(const s of opts.steps){
       const tick=performance.now()
       const row={requirement:s.requirement,action:s.action,selector:s.selector,property:s.property,label:s.label||[s.action,s.selector,s.property].filter(Boolean).join(' '),expected:s.expected}
-      result.steps.push(row)
+      row.step=result.steps.length+1;row.iteration=s.iteration;result.steps.push(row)
       try{
         const l=page.locator(s.selector||'body')
         live.dialog=s.dialog
         switch(s.action){
+          case 'contract':throw new InvalidTest('No contract loaded')
           case 'backdrop':{
             const point=await l.evaluate(el=>{
               const r=el.getBoundingClientRect()
@@ -163,6 +172,12 @@ export async function run(input,control={}){
             row.actual=JSON.stringify({dx,dy})
             break
           }
+          case 'double':await l.dblclick();break
+          case 'wait':await l.waitFor({state:'visible'});break
+          case 'captureState':case 'compareState':
+            await stateCheck(page,s,stacks,row)
+            if(s.action==='compareState'){checks++;if(!row.pass&&!result.steps.some(x=>x.image))row.image=await snap('failure')}
+            break
           case 'click':await l.click();break
           case 'fill':await l.fill(s.value);break
           case 'select':await l.selectOption(s.value);break
@@ -190,13 +205,14 @@ export async function run(input,control={}){
             
             const deadline=Date.now()+2000
             do{
-              row.actual=await inspect(page,s)
+              row.actual=await readValue(page,s)
               if(row.actual===s.expected)break
               await page.waitForTimeout(100)
             }while(Date.now()<deadline)
             checks++
             row.pass=row.actual===s.expected
-            row.image=await snap('step-'+result.steps.length)
+            if(s.property==='storage')row.actual='[local only]'
+            if(!control.contract||result.steps.filter(x=>x.image).length<8)row.image=await snap('step-'+result.steps.length)
             break
           }
         }

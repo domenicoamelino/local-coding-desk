@@ -138,8 +138,10 @@ def restore(job,meta):
         raise ValueError('Unverified parent')
     source=prior/'project'
     current=e.inventory(source)
-    if e.fingerprint(current)!=parent['snapshot'] or set(current)!=set(meta['files']):
+    if e.fingerprint(current)!=parent['snapshot'] or (set(current)!=set(meta['files']) and ('visual' not in meta['plan'] or meta['plan']['remove'])):
         raise ValueError('Prior implementation changed')
     changed=e.changed_files(meta['plan'],meta['files'],current)
-    for n in changed:e.sf.atomic(job/'project'/n,e.sf.safe(source,n).read_bytes())
+    for n in changed:
+        (job/'project'/n).parent.mkdir(parents=True,exist_ok=True)
+        e.sf.atomic(job/'project'/n,e.sf.safe(source,n).read_bytes())
     if e.inventory(job/'project')!=current:raise ValueError('Copy changed')

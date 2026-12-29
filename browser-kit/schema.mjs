@@ -1,6 +1,6 @@
 import {z} from 'zod'
 const step=z.object({
-  action:z.enum(['click','drag','fill','select','press','reload','inspect','check','capture','compare','console','restore','backdrop']),
+  action:z.enum(['contract','click','drag','fill','select','press','reload','inspect','check','capture','compare','console','restore','backdrop']),
   requirement:z.number().int().min(1).max(15).optional(),
   dialog:z.object({type:z.enum(['confirm','alert','prompt']),answer:z.enum(['accept','dismiss']),message:z.string().max(300).optional(),text:z.string().max(200).optional()}).strict().optional(),
   dx:z.number().int().min(-800).max(800).optional(),

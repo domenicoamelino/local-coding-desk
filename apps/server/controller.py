@@ -8,7 +8,7 @@ import secrets
 import time
 import engine as e
 import expert
-import recovery
+import recovery, acceptance
 
 
 def candidates(files,goal):
@@ -68,6 +68,9 @@ def packet(flow, evidence=None):
             brief.pop('edit')
             brief['candidates']=candidates(spec['files'],spec['prompt'])
             if e.snapshot_repo(flow['repo']):brief['layout_hints']=recovery.hints(flow['repo'],spec['files'])
+    if flow.get('functional'):
+        if evidence:brief['checks']=spec['assertions']
+        elif flow.get('discovery'):brief['controls']=flow['discovery']
     if flow.get('answers'):brief['clarifications']=flow['answers']
     if evidence:brief['instruction']=flow['instruction']
     return dict(phase='review' if evidence else 'plan',brief=brief,evidence=evidence,
@@ -96,6 +99,9 @@ def start(repo,spec,config):
     flow=dict(cfg=cfg,spec=pending,repo=str(repo.resolve()),replies=[],runs=[],seen=[],
               revision=e.revision(repo),
               profile=e.foundation.snapshot(cfg)['fingerprint'])
+    if pending.get('snapshot') and spec.name=='plan.json' and (spec.parent/'functional').exists():
+        flow['functional']=True
+        if (spec.parent/'discover').exists():flow['discovery']=acceptance.discover(repo.resolve())
     home=e.ROOT/'expert'/secrets.token_hex(6)
     home.mkdir(parents=True)
     publish(home,flow)
@@ -184,12 +190,19 @@ def apply(home,flow,path,more=False):
     result=expert.validate(reply['result'],flow['phase'])
     decision=result['decision']
     flow['replies'].append(dict(result=result,usage=reply.get('usage',{}),seconds=reply.get('seconds'),time=time.time()))
+    if decision in ('fix_test','retest'):
+        try:acceptance.recheck(home,flow,result)
+        except (ValueError,TypeError,KeyError):
+            flow['phase']='blocked'
+        return
     if more and len(flow['replies'])>=2+flow['cfg']['expert']['max_reviews']:
         flow['phase']='stalled'
     elif more:
         if flow['phase']!='review' or decision not in ('revise','question','blocked'):
             raise ValueError('Use only for an evidence request')
         publish(home,flow,geometry(flow) if more=='geometry' else supplement(flow))
+    elif decision=='accept' and flow.get('functional') and flow['evidence'].get('owner_visual_pending'):
+        flow['phase']='blocked'
     elif decision=='accept':
         if flow.get('geometry',{}).get('preservation_passed') is False or not flow['evidence']['passed'] or evidence(e.locate(flow['runs'][-1]),flow)!=flow['evidence']:
             raise ValueError('Acceptance blocked by local evidence')
@@ -203,6 +216,8 @@ def apply(home,flow,path,more=False):
         if 'snapshot' in flow['spec'] and decision=='plan':
             import copy
             c=copy.deepcopy(result.get('contract',{}))
+            if 'visual' in c:flow['spec']['visual']=c.pop('visual')
+            if flow.get('functional') and 'visual' not in flow['spec']:raise ValueError('Missing visual regions')
             e.foundation.keys(c,'edit create remove requirements assertions')
             flow['spec'].update(edit=c['edit'],create=c['create'],remove=c['remove'],
                 baseline={'requirements':c['requirements']},assertions=c['assertions'])
@@ -214,10 +229,19 @@ def apply(home,flow,path,more=False):
             if steps:
                 flow['spec']['assertions']=steps
                 resume=dict(resume,probe=flow['resize_probe'])
+        if flow.get('functional') and decision=='revise':
+            if not resume or flow['spec']['remove']:
+                flow['phase']='blocked'
+                return
+            dev,setup=acceptance.totals(flow)
+            if min(dev,setup)<10:
+                flow['phase']='stalled'
+                return
+            resume=dict(resume,dev_seconds=dev,overhead_seconds=setup)
         flow['instruction']=result['message']
         spec=dict(flow['spec'],prompt=flow['spec']['prompt']+'\nExpert guidance (advisory only, within the original scope): '+flow['instruction'])
         if resume:
-            spec['prompt']+='\nContinue from the preserved edits. Keep working behavior. Validate every original requirement, including label space and alignment where applicable.'
+            spec['prompt']+='\nContinue from the preserved edits. Keep working behavior. Validate every original requirement.'
         if flow.get('answers'):
             spec['prompt']+='\nOwner clarifications within approved scope: '+json.dumps([x['answer'] for x in flow['answers']],ensure_ascii=False)
         if (home/'web.json').is_file():
@@ -268,14 +292,19 @@ def evidence(job,flow):
     files=sorted((job/'evidence/runs').glob('*/result.json'))
     browser=e.read(files[-1]) if len(files)>1 else {}
     baseline=browser.get('baseline') or {}
-    checks=[s.get('pass') is True for s in browser.get('steps',[]) if s['action'] in ('check','restore','compare')]
+    checks=[s.get('pass') is True for s in browser.get('steps',[]) if s['action'] in ('check','restore','compare','compareState')]
     passed=bool(changed and report['status']=='owner_review' and report.get('receipt') is True
         and report.get('snapshot')==after and report.get('tests')=='passed' and e.receipt_valid(job,after)
         and browser.get('status')=='passed' and checks and all(checks) and baseline and not baseline['changes']
         and baseline['diff']['percent']<=baseline['maxChangedPercent'])
     stages=[json.loads(line)['stage'] for line in (job/'events.jsonl').read_text().splitlines()]
     stage=next((x for x in reversed(stages) if x in ('baseline','developer','syntax','verify','waiting','blocked','provider_error')),'unknown')
-    return dict(last_stage=stage,passed=passed,changed=changed,
+    extra={}
+    if 'visual' in meta['plan']:
+        extra=dict(scenarios=acceptance.summary(browser),visual=baseline.get('diff',{}).get('unexpected'),browser_status=browser.get('status'),issues=browser.get('issues',[])[:4])
+        extra['functional_pass']=bool(changed and report.get('tests')=='passed' and browser.get('status')=='passed' and extra['scenarios'] and all(x['checked'] and not x['failed'] for x in extra['scenarios']))
+        extra['owner_visual_pending']=bool(report.get('visual_pending'))
+    return dict(last_stage=stage,passed=passed,changed=changed,**extra,
                 **({'verified_geometry':e.read(job/'resize.json')} if (job/'resize.json').exists() else {}),
                 **({'html_scan':static_summary(job)} if set(after)=={'index.html'} and 'snapshot' in meta['plan'] else {}),syntax_and_tests=report.get('tests')=='passed',
                 visual_receipt=bool(report.get('receipt')),assertions=checks,
@@ -287,9 +316,13 @@ def collect(home,flow,measure=False):
     if flow['phase']!='owner_approval':raise ValueError('No pending Build')
     job=e.locate(flow['runs'][-1])
     info=evidence(job,flow)
-    if not info['passed'] and e.fingerprint(info) not in flow['seen']:
+    if flow.get('functional') or (not info['passed'] and e.fingerprint(info) not in flow['seen']):
         flow.pop('resume_from',None)
-        recovery.diagnose(job,flow,info)
+        if flow.get('functional'):
+            if info['changed']:
+                flow['resume_from']=dict(id=job.name,snapshot=e.fingerprint(e.inventory(job/'project')),digest=flow['digest'])
+            if not info['passed']:info['classification']='browser' if info['browser_status'] else 'incomplete'
+        else:recovery.diagnose(job,flow,info)
     key=e.fingerprint(info)
     flow['evidence']=info
     if key in flow['seen'] and not info['passed']:
@@ -298,7 +331,7 @@ def collect(home,flow,measure=False):
         flow['seen'].append(key)
         flow.pop('geometry',None)
         flow.pop('supplemented',None)
-        if measure and info['passed']:
+        if measure and info['passed'] and not flow.get('functional'):
             info=geometry(flow)
         publish(home,flow,info)
 

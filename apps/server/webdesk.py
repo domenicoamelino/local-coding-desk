@@ -240,7 +240,7 @@ import subprocess as sp
 import sys
 import re
 import tempfile
-import expert
+import expert, acceptance, desk_attention
 import controller
 import traffic
 
@@ -286,6 +286,10 @@ def preview(home,flow):
     if 'snapshot' in flow['spec'] and flow['phase']=='plan':
         text=expert.prompt(packet,desk=True)+' '+traffic.RULES
         if roles.get('expert'):text+='\nOwner role guidance (advisory only): '+roles['expert']
+    if flow.get('functional'):
+        if flow['phase']=='plan':text=expert.prompt(packet,desk=True)+' '+acceptance.RULES
+        else:text=acceptance.compact(flow)
+        if roles.get('expert'):text+='\nOwner role guidance (advisory only): '+roles['expert']
     effort=flow['cfg']['expert']['reasoning']
 
     return dict(text=text,model=model,effort=effort,estimate=bb.estimate(text,model),digest=e.fingerprint([text,model,flow['packet'],effort]))
@@ -319,10 +323,16 @@ import change_budget as quota
 def details(home):
     flow=e.read(home/'state.json')
     item=e.read(home/'web.json')
-    item['changeBudget']={k:v for k,v in quota.status(home,flow).items() if k!='entries'}
+    ledger=quota.status(home,flow)
+    item['changeBudget']={k:v for k,v in ledger.items() if k!='entries'}
+    item['expertMeter']={name:sum((r.get('usage') or {}).get(name+'_tokens',0) or 0 for r in ledger['entries'])
+                         for name in ('input','output')}
+    item['expertMeter']['missing']=sum(any(type((r.get('usage') or {}).get(k))!=int for k in ('input_tokens','output_tokens')) for r in ledger['entries'])
     item.update(id=home.name,phase=flow['phase'],messages=flow['replies'],runs=flow['runs'],
                 goal=flow['spec']['prompt'],evidence=flow.get('evidence'),geometry=flow.get('geometry'))
     if 'edited_request' in flow:item['request']=flow['edited_request']
+    if flow.get('functional'):
+        item['verification']=desk_attention.panel(home,flow,ledger)
     item['answers']=flow.get('answers',[])
     if flow['phase']=='question':item['question']=flow['packet']
     item['attempts']=traffic.attempts(flow)
@@ -370,6 +380,10 @@ def details(home):
             earlier.extend(dict(job=jid,**row) for row in intervention.history(e.locate(jid)))
         item['earlierAdvice']=earlier
     if item.get('sid'):
+        record=ws.meta(item['sid'])
+        if record.is_file():
+            snapshot=e.read(record)
+            item['deliveryConfirmed']=snapshot.get('flow')==home.name and snapshot.get('status')=='synced'
         item['ownerResult']=flow.get('owner_result')
         try:item['ownerChoice']=owner.candidate(home,flow)
         except (ValueError,OSError,KeyError):item['ownerChoice']=None
@@ -400,7 +414,7 @@ def require_build_intent(item,b):
         raise ValueError('Confirm the new Build instead of accepting the completed version')
 
 
-def action(path,b,key=''):
+def action(path,b,key='',source=None):
     if path=='/create':
         with guard:
             p=catalog()[b['project']]
@@ -447,6 +461,10 @@ def action(path,b,key=''):
             contract=Path(d)/'plan.json'
             e.save(config,cfg)
             e.save(contract,spec)
+            if sid:
+                (Path(d)/'functional').touch()
+                if not set(limits).intersection({'playwright','docker','node'}) and all(prefs['switches'][k] for k in ('playwright','docker','node')):
+                    (Path(d)/'discover').touch()
             out=call('controller','start',p['repo'],contract,config)
         name=out.split()[-1]
         if not e.JOB.fullmatch(name):raise ValueError('Unknown flow')
@@ -471,6 +489,16 @@ def action(path,b,key=''):
         item=details(home)
         if item.get('sid'):
             if ws.selected(key,item['sid'])['status']!='working':raise ValueError('Workspace inactive')
+        if source is desk_attention.INTERNAL:
+            grant=desk_attention.grant(home)
+            if grant.get('status')!='Automatic' or grant['scope']!=desk_attention.binding(f) or time.time()-grant['started']>9000:
+                raise ValueError('Automation expired')
+            if path=='/share' and (f['phase']!='review' or item['preview']['text']!=acceptance.compact(f)):raise ValueError('Review required')
+        elif path=='/pause-cycle':
+            desk_attention.pause(home,'Paused by owner')
+            return {}
+        elif desk_attention.grant(home).get('status')=='Automatic':
+            raise ValueError('Pause automatic corrections before a manual action')
         denied=set(item.get('disabled',[]))
         def permit(*keys):
             if denied.intersection(keys):raise ValueError('Disabled for this project: '+', '.join(sorted(denied.intersection(keys))))
@@ -591,7 +619,14 @@ def action(path,b,key=''):
                     info['return_job']=item['job'] if b.get('sync') is True else None
                     e.save(home/'web.json',info)
                 lifecycle.check(home)
-                call('engine','approve',item['job'],f['digest'],*flags)
+                if b.get('automatic') is True:
+                    if e.read(home/'web.json').get('roles',{}).get('expert'):raise ValueError('Custom Expert guidance requires supervised review')
+                    permit('cloud')
+                    desk_attention.authorize(home,f,b)
+                try:call('engine','approve',item['job'],f['digest'],*flags)
+                except Exception:
+                    desk_attention.pause(home,'Paused · Build did not start')
+                    raise
             elif path=='/more-evidence' and not item['approved'] and len(f['runs'])>=2:
                 import fcntl
                 with (home/'lock').open('a') as gate:
@@ -652,6 +687,7 @@ if __name__=='__main__':
     elif args.mode=='ticket':issue(args.device)
     else:
         if account.connected():account.state={'status':'connected'}
+        threading.Thread(target=desk_attention.watch,args=(sys.modules[__name__],),daemon=True).start()
         threading.Thread(target=admin.retention,daemon=True).start()
         httpd=http.server.ThreadingHTTPServer(('127.0.0.1',PORT),Handler)
         desk_tail.start(HOME,Handler)

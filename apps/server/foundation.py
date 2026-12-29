@@ -62,7 +62,7 @@ def validate(cfg):
     keys(expert, "provider model reasoning max_reviews")
     require(expert["provider"] in ("codex_interactive", "openai_api", "local"), "Unknown expert")
     require(expert["reasoning"] in ("low", "medium", "high"), "Unknown effort")
-    positive(expert["max_reviews"], 2)
+    positive(expert["max_reviews"], 3)
     keys(dev, "provider model endpoint context output")
     label(expert["model"])
     label(dev["model"])

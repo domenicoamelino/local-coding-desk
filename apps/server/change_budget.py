@@ -35,6 +35,7 @@ def reserve(home,text,phase):
     state=status(home,e.read(home/'state.json'))
     # CLI instructions and output allowance. The subscription CLI has no hard billing cap.
     amount=bb.estimate(text,None)['tokens']+1100+(700 if phase=='plan' else 350)
+    if (phase.startswith('checkpoint') or phase.startswith('intervention')) and state['remaining']-amount<2600:raise ValueError('Expert budget reserved for final review')
     if amount>state['remaining']:
         raise ValueError(f"Expert budget · {state['remaining']} of {LIMIT} tokens left, estimated {amount} needed. Nothing sent.")
     entries=state['entries']
